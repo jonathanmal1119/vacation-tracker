@@ -317,9 +317,12 @@ h1{margin:0;font-family:var(--serif);font-size:clamp(34px,4.6vw,54px);font-weigh
 .p-rate>span{font-size:14px;color:var(--csoft)}
 .p-rate[hidden]{display:none}
 .stars-pick{display:inline-flex}
-.stars-pick button{width:40px;height:40px;padding:0;border:0;background:none;font-size:28px;line-height:1;color:#d9cba6;cursor:pointer}
-.stars-pick button.on{color:#e0a326}
-.stars-pick button:hover{transform:scale(1.1)}
+.sp-star{position:relative;display:inline-block;width:40px;height:40px;font-size:30px;line-height:40px;text-align:center}
+.sp-fill{display:block;background:linear-gradient(90deg,#e0a326 var(--fill,0%),#d9cba6 var(--fill,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
+.sp-star button{position:absolute;top:0;bottom:0;width:50%;padding:0;border:0;background:none;cursor:pointer}
+.sp-star .sp-h{left:0}
+.sp-star .sp-f{right:0}
+.sp-star button:focus-visible{outline:2px solid #e0a326;outline-offset:-2px;border-radius:6px}
 .prow select{min-height:46px;padding:0 10px;border:1px solid #d9cba6;border-radius:12px;background:#fff;color:var(--cink);font-size:15px}
 .dlg .prow input,.dlg .prow textarea{min-height:42px;font-size:15px}
 .p-del{width:42px;height:42px;border:0;border-radius:50%;background:#f0e4c4;color:var(--cink);font-size:22px;line-height:1}

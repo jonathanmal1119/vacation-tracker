@@ -1,6 +1,6 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=27';
+import { makeGlobe, fitGlobe } from './globe.js?v=28';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
-import { processPhoto, processVideo, isVideo } from './photos.js?v=27';
+import { processPhoto, processVideo, isVideo } from './photos.js?v=28';
 import { makeStore } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -45,22 +45,26 @@ const KINDS = {
 const placesOf = t => Array.isArray(t.places) ? t.places.filter(p => p && p.name) : [];
 const BED = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KINDS.stay.icon}</svg>`;
 
-// ---------- ratings: 1–5 stars. A trip has one from Jon and one from Tiff; overall is their average.
-const okStar = v => { v = Math.round(Number(v)); return v >= 1 && v <= 5 ? v : 0; };
+// ---------- ratings: ½–5 stars in half steps. A trip has one from Jon and one from Tiff; overall is their average.
+const okStar = v => { v = Math.round(Number(v) * 2) / 2; return v >= 0.5 && v <= 5 ? v : 0; };
 const tripScore = t => { const r = [okStar(t.rating?.jon), okStar(t.rating?.tiff)].filter(Boolean); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0; };
 const fmtScore = v => (Math.round(v * 10) / 10).toString();
 // Read-only stars that can show halves (an average of 4 and 5 is 4.5).
 const starsHtml = (v, label = '') => v ? `<span class="stars" role="img" aria-label="${esc((label ? label + ': ' : '') + fmtScore(v))} out of 5"><span class="s-bg" aria-hidden="true">★★★★★</span><span class="s-fg" aria-hidden="true" style="width:${v / 5 * 100}%">★★★★★</span></span>` : '';
-// Editable stars in the editor. Tap a star to set it; tap the same star again to clear.
+// Editable stars in the editor. Each star has two halves: the left half sets x.5, the right half the whole star.
+// Tap the same value again to clear it.
 function setPick(el, v) {
   v = okStar(v); el.dataset.value = v;
-  if (!el.children.length) el.innerHTML = [1, 2, 3, 4, 5].map(i => `<button type="button" data-v="${i}" aria-label="${i} star${i > 1 ? 's' : ''}">★</button>`).join('');
-  el.querySelectorAll('button').forEach(b => { const on = +b.dataset.v <= v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', +b.dataset.v === v); });
+  if (!el.children.length) el.innerHTML = [1, 2, 3, 4, 5].map(i => `<span class="sp-star"><span class="sp-fill" aria-hidden="true">★</span>`
+    + `<button type="button" class="sp-h" data-v="${i - 0.5}" aria-label="${i - 0.5} stars"></button>`
+    + `<button type="button" class="sp-f" data-v="${i}" aria-label="${i} star${i > 1 ? 's' : ''}"></button></span>`).join('');
+  el.querySelectorAll('.sp-star').forEach((s, n) => { s.style.setProperty('--fill', (v >= n + 1 ? 100 : v >= n + 0.5 ? 50 : 0) + '%'); });
+  el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === v));
 }
 const getPick = el => okStar(el?.dataset.value);
 document.addEventListener('click', e => {
   const b = e.target.closest('.stars-pick button'); if (!b) return;
-  const el = b.parentElement; setPick(el, getPick(el) === +b.dataset.v ? 0 : +b.dataset.v);
+  const el = b.closest('.stars-pick'); setPick(el, getPick(el) === +b.dataset.v ? 0 : +b.dataset.v);
 });
 // Links open in a new tab; only http(s) addresses are kept, and a bare domain gets https:// added.
 const safeUrl = u => {
