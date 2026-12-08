@@ -6,7 +6,7 @@ const ATTRS = new Set(['ringLat', 'ringLng', 'labelLat', 'labelLng']);
 const KEYS = ['backgroundColor', 'atmosphereColor', 'atmosphereAltitude', 'showGraticules',
   'polygonCapColor', 'polygonSideColor', 'polygonStrokeColor', 'polygonAltitude', 'polygonLabel', 'onPolygonClick', 'onPolygonHover', 'polygonsTransitionDuration',
   'ringLat', 'ringLng', 'ringColor', 'ringMaxRadius', 'ringPropagationSpeed', 'ringRepeatPeriod',
-  'labelLat', 'labelLng', 'onLabelClick', 'labelText', 'labelSize', 'labelDotRadius', 'labelColor', 'labelAltitude', 'labelResolution', 'labelDotOrientation', 'onZoom',
+  'labelLat', 'labelLng', 'onLabelClick', 'labelText', 'labelSize', 'labelDotRadius', 'labelColor', 'labelAltitude', 'labelResolution', 'labelDotOrientation', 'onZoom', 'onIdle',
   'arcStartLat', 'arcStartLng', 'arcEndLat', 'arcEndLng', 'arcColor', 'arcStroke', 'arcDashLength', 'arcDashGap', 'arcDashAnimateTime'];
 const DATA = { polygonsData: 'polys', ringsData: 'rings', labelsData: 'labels', arcsData: 'arcs' };
 const swatch = v => ({ v, set(c) { this.v = c; } });
@@ -126,10 +126,11 @@ class FlatGlobe {
     if (!ll || d3.geoDistance(ll, [-this.rot[0], -this.rot[1]]) > Math.PI / 2) return null;
     return this.polys.find(f => d3.geoContains(f, ll)) || null;
   }
-  // Touching the globe stops the spin; it starts again after a minute of no touching.
+  // Touching the globe stops the spin. After a minute of no touching, onIdle runs (the app zooms
+  // back out) and the spin picks up again once that move finishes.
   pause(ms = 60000) {
     this.paused = true; clearTimeout(this.idle);
-    this.idle = setTimeout(() => { this.paused = false; }, ms);
+    this.idle = setTimeout(() => { this.paused = false; if (this.a.onIdle) this.a.onIdle(); }, ms);
   }
   bindPointer() {
     let last = null, moved = 0, hovered = null, pending = false, pinch = null;

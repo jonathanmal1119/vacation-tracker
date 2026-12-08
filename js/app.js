@@ -1,6 +1,6 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=31';
+import { makeGlobe, fitGlobe } from './globe.js?v=32';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
-import { processPhoto, processVideo, isVideo } from './photos.js?v=31';
+import { processPhoto, processVideo, isVideo } from './photos.js?v=32';
 import { makeStore } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -275,8 +275,12 @@ function viewFor(t) {
   return { lat, lng, altitude };
 }
 
+// The trip the camera is zoomed in on. Tapping that same place again opens the trip.
+let zoomedId = null;
+const HOME_ALT = 0.7;
 function fly(t) {
   if (!globe || !Number.isFinite(t.lat)) return;
+  zoomedId = t.id;
   if (globe.pause) globe.pause(); else globe.controls().autoRotate = false;
   globe.pointOfView(viewFor(t), motion ? 1500 : 0);
 }
@@ -301,6 +305,13 @@ function renderSide() {
   }).join('') : '<li class="empty">No trips yet.</li>';
 }
 
+// First tap on a lit place zooms in; a second tap on the same place opens its trip page.
+function tapPlace(id) {
+  const t = tripById(id); if (!t) return;
+  if (zoomedId === id) { go('#/trip/' + id); return; }
+  select(id);
+  toast(`Tap ${t.title} again to open the trip.`);
+}
 function select(id, doFly = true) {
   selId = id; renderSide();
   const t = tripById(id);
@@ -710,6 +721,7 @@ function route() {
   const r = parseRoute(), prev = view;
   if (lb.open) lb.close();
   view = r.view;
+  if (view !== 'map') zoomedId = null; // coming back to the map, the first tap zooms in again
   albumId = r.view === 'trip' ? r.id : null;
   for (const v of ['map', 'trips', 'trip', 'stats']) $('#view-' + v).hidden = v !== view;
   if (view !== 'trip') document.title = "Jon & Tiff's Vacations";
@@ -836,13 +848,15 @@ $('#lbDel').addEventListener('click', async () => {
       })
       .onPolygonClick(f => {
         const hit = byDate().find(t => t.region === f.properties.label);
-        if (hit) select(hit.id);
+        if (hit) tapPlace(hit.id);
       })
       .ringLat('lat').ringLng('lng').ringColor(() => k => `rgba(255,207,110,${0.8 * (1 - k)})`)
       .ringMaxRadius(4).ringPropagationSpeed(1.5).ringRepeatPeriod(motion ? 2200 : 0)
       .labelLat('lat').labelLng('lng').labelText(d => d.title).labelSize(0.9).labelDotRadius(0.35)
       .labelColor(() => '#ffe7a8').labelDotOrientation(d => d.side === 'top' ? 'top' : 'bottom').labelAltitude(0.032).labelResolution(2)
-      .onLabelClick(d => select(d.id));
+      .onLabelClick(d => tapPlace(d.id))
+      // After a minute untouched: zoom back out where we are, then the spin resumes.
+      .onIdle(() => { zoomedId = null; const p = globe.pointOfView(); globe.pointOfView({ lat: p.lat, lng: p.lng, altitude: HOME_ALT }, motion ? 1800 : 0); });
     // Labels and rings are sized in degrees, so shrink them as the camera comes in close.
     let zk = 1;
     const sizeFor = alt => Math.max(0.12, Math.min(1, alt / 1.2));
@@ -862,7 +876,7 @@ $('#lbDel').addEventListener('click', async () => {
     if (addOnLoad && canEdit()) openEditor();
     const r = parseRoute();
     if (r.view === 'map' && r.id && tripById(r.id)) select(r.id);
-    else if (selId) { const t = tripById(selId); globe.pointOfView({ lat: t.lat, lng: t.lng, altitude: 0.7 }, 0); applyZoom(0.7); }
+    else if (selId) { const t = tripById(selId); globe.pointOfView({ lat: t.lat, lng: t.lng, altitude: HOME_ALT }, 0); applyZoom(HOME_ALT); }
   } catch (err) {
     console.error(err);
     $('#msg').textContent = 'The map could not load: ' + err.message;
