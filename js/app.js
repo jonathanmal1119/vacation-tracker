@@ -1,6 +1,6 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=32';
+import { makeGlobe, fitGlobe } from './globe.js?v=33';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
-import { processPhoto, processVideo, isVideo } from './photos.js?v=32';
+import { processPhoto, processVideo, isVideo } from './photos.js?v=33';
 import { makeStore } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -310,7 +310,6 @@ function tapPlace(id) {
   const t = tripById(id); if (!t) return;
   if (zoomedId === id) { go('#/trip/' + id); return; }
   select(id);
-  toast(`Tap ${t.title} again to open the trip.`);
 }
 function select(id, doFly = true) {
   selId = id; renderSide();
