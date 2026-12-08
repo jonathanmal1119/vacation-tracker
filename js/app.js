@@ -1,6 +1,6 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=18';
+import { makeGlobe, fitGlobe } from './globe.js?v=20';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
-import { processPhoto } from './photos.js';
+import { processPhoto, processVideo, isVideo } from './photos.js?v=20';
 import { makeStore } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -30,6 +30,14 @@ const spotsOf = t => Array.isArray(t.spots) && t.spots.length ? t.spots.filter(s
   : t.pin && Number.isFinite(t.lat) && Number.isFinite(t.lng) ? [{ name: t.title, lat: t.lat, lng: t.lng }] : [];
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const nights = t => t.from && t.to ? Math.round((day(t.to) - day(t.from)) / 864e5) : 0;
+// Each trip holds up to 10 photos and 2 videos; both live in t.photos, videos marked type: 'video'.
+const LIMITS = { photo: 10, video: 2 };
+const isVid = p => p.type === 'video';
+const countOf = t => ({ photo: t.photos.filter(p => !isVid(p)).length, video: t.photos.filter(isVid).length });
+const mediaLabel = t => { const c = countOf(t); return [c.photo ? plural(c.photo, 'photo') : '', c.video ? plural(c.video, 'video') : ''].filter(Boolean).join(' · '); };
+const stillOf = p => isVid(p) ? p.poster : p.display;
+const keysOf = p => [p.thumb, p.display, p.original, p.poster].filter(Boolean);
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const photoOrder = t => { const c = t.photos.find(p => p.id === t.cover); return c ? [c, ...t.photos.filter(p => p !== c)] : t.photos; };
 const regionOf = t => regions.find(f => f.properties.label === t.region);
 const PIN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
@@ -64,7 +72,7 @@ function tripArt(t, w = 480, h = 300, labels = true) {
 // The cover photo if there is one, otherwise the little map.
 const coverOf = (t, w, h, labels) => {
   const c = photoOrder(t)[0];
-  return c ? `<img src="${esc(store.url(c.display))}" alt="" loading="lazy" decoding="async">` : tripArt(t, w, h, labels);
+  return c ? `<img src="${esc(store.url(stillOf(c)))}" alt="" loading="lazy" decoding="async">` : tripArt(t, w, h, labels);
 };
 
 let toastTimer;
@@ -86,43 +94,78 @@ function fillDatesFromPhotos(t) {
   if (ds.length) { t.from = ds[0].slice(0, 10); t.to = ds[ds.length - 1].slice(0, 10); }
 }
 
-// Shrinks and saves photos three at a time, committing them to the trip in batches
-// so a dropped connection halfway through keeps what already made it.
+// Saves picked photos and videos, two or three at a time, committing them to the trip in
+// batches so a dropped connection halfway through keeps what already made it.
+// Anything over the trip's 10 photos / 2 videos is skipped before any upload starts.
 async function uploadPhotos(tripId, files, report) {
-  const queue = [...files], total = files.length;
+  const t0 = tripById(tripId), have = t0 ? countOf(t0) : { photo: 0, video: 0 };
+  const room = { photo: LIMITS.photo - have.photo, video: LIMITS.video - have.video };
+  const queue = [], skipped = { photo: 0, video: 0 };
+  // Photos take a slot up front. Videos take one only once they pass the length and size
+  // checks, so a rejected clip doesn't use up a place a good one could have.
+  for (const f of files) {
+    if (isVideo(f)) { if (room.video > 0) queue.push(f); else skipped.video++; }
+    else if (room.photo > 0) { room.photo--; queue.push(f); } else skipped.photo++;
+  }
+  const total = queue.length, problems = [];
+  let added = 0; const addedBy = { photo: 0, video: 0 };
   let done = 0, failed = 0, pending = [], chain = Promise.resolve();
   const flush = () => {
     const batch = pending; pending = [];
     if (batch.length) chain = chain.then(() => mutate(list => {
       const t = list.find(x => x.id === tripId);
       if (!t) return;
-      t.photos.push(...batch);
+      // Enforce the limits again here, in case the other person added some meanwhile.
+      const c = countOf(t);
+      for (const rec of batch) { const k = isVid(rec) ? 'video' : 'photo'; if (c[k] < LIMITS[k]) { c[k]++; t.photos.push(rec); } }
       t.photos.sort((a, b) => (a.takenAt || '~').localeCompare(b.takenAt || '~'));
-      if (!t.cover) t.cover = t.photos[0].id;
+      if (!t.cover && t.photos[0]) t.cover = (t.photos.find(p => !isVid(p)) || t.photos[0]).id;
       fillDatesFromPhotos(t);
     }));
     return chain;
   };
   const work = async () => {
     while (queue.length) {
-      const file = queue.shift();
+      const file = queue.shift(), id = newId();
       try {
-        const { meta, display, thumb } = await processPhoto(file);
-        const id = newId(), ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg';
-        const rec = { id, name: file.name, display: `display/${tripId}/${id}.${display.ext}`, thumb: `thumbs/${tripId}/${id}.${thumb.ext}`, original: store.keepsOriginals ? `originals/${tripId}/${id}.${ext}` : '', w: display.w, h: display.h, takenAt: meta.takenAt || '', lat: meta.lat ?? null, lng: meta.lng ?? null };
-        await store.putPhoto(rec.display, display.blob);
-        await store.putPhoto(rec.thumb, thumb.blob);
-        if (rec.original) await store.putPhoto(rec.original, file);
-        pending.push(rec);
+        let rec;
+        if (isVideo(file)) {
+          const v = await processVideo(file);
+          if (room.video <= 0) { skipped.video++; done++; continue; }
+          room.video--;
+          rec = { id, type: 'video', name: file.name, display: `display/${tripId}/${id}.${v.ext}`, poster: `display/${tripId}/${id}-p.${v.poster.ext}`, thumb: `thumbs/${tripId}/${id}.${v.thumb.ext}`, original: '', w: v.meta.w, h: v.meta.h, duration: v.meta.duration, takenAt: v.meta.takenAt };
+          await store.putPhoto(rec.poster, v.poster.blob);
+          await store.putPhoto(rec.thumb, v.thumb.blob);
+          await store.putPhoto(rec.display, file);
+        } else {
+          const { meta, display, thumb } = await processPhoto(file);
+          const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg';
+          rec = { id, name: file.name, display: `display/${tripId}/${id}.${display.ext}`, thumb: `thumbs/${tripId}/${id}.${thumb.ext}`, original: store.keepsOriginals ? `originals/${tripId}/${id}.${ext}` : '', w: display.w, h: display.h, takenAt: meta.takenAt || '', lat: meta.lat ?? null, lng: meta.lng ?? null };
+          await store.putPhoto(rec.display, display.blob);
+          await store.putPhoto(rec.thumb, thumb.blob);
+          if (rec.original) await store.putPhoto(rec.original, file);
+        }
+        pending.push(rec); added++; addedBy[isVid(rec) ? 'video' : 'photo']++;
         if (pending.length >= 8) flush();
-      } catch (e) { failed++; console.warn(file.name, e); }
+      } catch (e) { failed++; problems.push(e.message); console.warn(file.name, e); }
       done++;
-      report(`Saving photos: ${done} of ${total}` + (failed ? ` · ${failed} couldn't be read` : ''));
+      report(`Saving: ${done} of ${total}` + (failed ? ` · ${failed} couldn't be added` : ''));
     }
   };
   await Promise.all(Array.from({ length: Math.min(3, total) }, work));
   await flush();
-  return { added: total - failed, failed };
+  return { added, addedBy, failed, problems, skipped };
+}
+
+// One line that sums up an upload: what went in, what was skipped and why.
+function uploadSummary(res) {
+  const out = [];
+  const what = r => [r.addedBy.photo ? plural(r.addedBy.photo, 'photo') : '', r.addedBy.video ? plural(r.addedBy.video, 'video') : ''].filter(Boolean).join(' and ');
+  if (res.added) out.push(`Added ${what(res)}.`);
+  if (res.skipped.photo) out.push(`Skipped ${plural(res.skipped.photo, 'photo')}: a trip holds ${LIMITS.photo}.`);
+  if (res.skipped.video) out.push(`Skipped ${plural(res.skipped.video, 'video')}: a trip holds ${LIMITS.video}.`);
+  out.push(...res.problems);
+  return out.length ? out : ['Nothing to add.'];
 }
 
 // ---------- globe
@@ -176,7 +219,7 @@ function renderSide() {
   $('#list').innerHTML = trips.length ? byDate().map(t => {
     const id = esc(t.id), when = fmtRange(t.from, t.to), name = esc(t.title);
     return `<li class="${t.id === selId ? 'on' : ''}">
-      <a class="open" href="#/trip/${id}"><span class="nm">${name}</span><span class="dt">${esc(when || 'Dates not set')}${t.photos.length ? ' · ' + plural(t.photos.length, 'photo') : ''}</span></a>
+      <a class="open" href="#/trip/${id}"><span class="nm">${name}</span><span class="dt">${esc(when || 'Dates not set')}${mediaLabel(t) ? ' · ' + mediaLabel(t) : ''}</span></a>
       ${editing ? `<button class="ico" data-act="edit" data-id="${id}" aria-label="Edit ${name}" title="Edit"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>` : ''}
       <button class="ico pin" data-act="fly" data-id="${id}" aria-label="Show ${name} on the globe" title="Show on globe">${PIN}</button>
     </li>`;
@@ -294,7 +337,7 @@ $('#editForm').addEventListener('submit', async e => {
     let res = null;
     if (files.length) res = await uploadPhotos(id, files, m => { status.textContent = m; });
     setBusy(false); ed.close(); if (view === 'map') select(id); else if (isNew) go('#/trip/' + id);
-    toast(isNew ? `The sun just came up over ${fields.title}.` : 'Saved.' + (res?.failed ? ` ${plural(res.failed, 'photo')} couldn't be read.` : ''));
+    toast((isNew ? `${fields.title} is on the map.` : 'Saved.') + (res && (res.failed || res.skipped.photo || res.skipped.video) ? ' ' + uploadSummary(res).join(' ') : ''));
   } catch (err) {
     setBusy(false); status.textContent = 'Could not save: ' + err.message;
   }
@@ -303,11 +346,11 @@ $('#editForm').addEventListener('submit', async e => {
 $('#delTrip').addEventListener('click', async () => {
   const t = tripById(draft.id);
   if (!t) return;
-  if (!delArmed) { delArmed = true; $('#delTrip').textContent = `Tap again to delete ${t.title}` + (t.photos.length ? ` and its ${plural(t.photos.length, 'photo')}` : ''); return; }
+  if (!delArmed) { delArmed = true; $('#delTrip').textContent = `Tap again to delete ${t.title}` + (t.photos.length ? ` and its ${mediaLabel(t).replace(' · ', ' and ')}` : ''); return; }
   setBusy(true);
   try {
     await mutate(list => { const i = list.findIndex(x => x.id === t.id); if (i >= 0) list.splice(i, 1); });
-    for (const p of t.photos) for (const k of [p.thumb, p.display, p.original]) store.delPhoto(k).catch(() => {});
+    for (const p of t.photos) for (const k of keysOf(p)) store.delPhoto(k).catch(() => {});
     setBusy(false); ed.close(); if (view === 'trip') go('#/trips', true); toast(`${t.title} is back in the dark.`);
   } catch (err) { setBusy(false); $('#editStatus').textContent = 'Could not delete: ' + err.message; }
 });
@@ -356,7 +399,7 @@ function renderTrips() {
     + stat(states, states === 1 ? 'US state' : 'US states') + (n ? stat(n, n === 1 ? 'night away' : 'nights away') : '');
   $('#cards').innerHTML = byDate().map(t => {
     const when = fmtRange(t.from, t.to), sp = spotsOf(t).map(x => x.name).filter(x => x !== t.title);
-    const meta = [when, nights(t) ? plural(nights(t), 'night') : '', t.photos.length ? plural(t.photos.length, 'photo') : ''].filter(Boolean);
+    const meta = [when, nights(t) ? plural(nights(t), 'night') : '', mediaLabel(t)].filter(Boolean);
     return `<a class="card" href="#/trip/${esc(t.id)}">
       <div class="card-art">${coverOf(t, 480, 300, false)}</div>
       <div class="card-body">
@@ -384,10 +427,13 @@ function renderTrip() {
   $('#tripNote').hidden = !t.note;
   $('#tripMap').href = '#/map/' + t.id;
   $('#tripEdit').hidden = $('#albumAdd').hidden = !editing;
-  $('#photoCount').textContent = t.photos.length ? plural(t.photos.length, 'photo') : '';
+  const c = countOf(t), full = c.photo >= LIMITS.photo && c.video >= LIMITS.video;
+  $('#photoCount').textContent = editing ? `${c.photo} of ${LIMITS.photo} photos · ${c.video} of ${LIMITS.video} videos` : mediaLabel(t);
+  $('#albumAdd').disabled = full;
+  $('#albumAdd').textContent = full ? 'Trip is full' : 'Add photos & videos';
   $('#thumbs').innerHTML = t.photos.length
-    ? t.photos.map((p, i) => `<button class="th" data-i="${i}" aria-label="Open photo ${i + 1}"><img loading="lazy" decoding="async" src="${esc(store.url(p.thumb))}" alt="" width="240" height="240"></button>`).join('')
-    : `<div class="empty-photos"><p><b>No photos yet.</b>${editing ? ' Press Add photos to bring some in.' : ' They\'re on their way.'}</p></div>`;
+    ? t.photos.map((p, i) => `<button class="th${isVid(p) ? ' vid' : ''}" data-i="${i}" aria-label="Open ${isVid(p) ? 'video' : 'photo'} ${i + 1}"><img loading="lazy" decoding="async" src="${esc(store.url(p.thumb))}" alt="" width="240" height="240">${isVid(p) ? `<span class="th-play" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>${p.duration ? mmss(p.duration) : ''}</span>` : ''}</button>`).join('')
+    : `<div class="empty-photos"><p><b>No photos yet.</b>${editing ? ` Press Add photos & videos to bring some in: up to ${LIMITS.photo} photos and ${LIMITS.video} videos (1 minute each).` : ' They\'re on their way.'}</p></div>`;
 }
 
 // ---------- stats page
@@ -424,14 +470,14 @@ function renderStats() {
   const all = byDate(), dated = all.filter(t => t.from);
   const totalNights = trips.reduce((a, t) => a + nights(t), 0);
   const countries = new Set(trips.map(countryOf)), states = new Set(trips.map(stateOf).filter(Boolean));
-  const spotCount = trips.reduce((a, t) => a + spotsOf(t).length, 0), photoCount = trips.reduce((a, t) => a + t.photos.length, 0);
+  const spotCount = trips.reduce((a, t) => a + spotsOf(t).length, 0), photoCount = trips.reduce((a, t) => a + countOf(t).photo, 0), videoCount = trips.reduce((a, t) => a + countOf(t).video, 0);
   const years = dated.map(t => +t.from.slice(0, 4));
   $('#statsSub').textContent = years.length ? `Everything from ${Math.min(...years)} to ${Math.max(...years)}, worked out from our trips.` : 'Worked out from our trips.';
 
   const tile = (v, l) => `<div class="tile"><b>${num(v)}</b><span>${l}</span></div>`;
   $('#tiles').innerHTML = tile(trips.length, trips.length === 1 ? 'Trip' : 'Trips') + tile(totalNights, 'Nights away')
     + tile(countries.size, countries.size === 1 ? 'Country' : 'Countries') + tile(states.size, states.size === 1 ? 'US state' : 'US states')
-    + tile(spotCount, 'Places stayed') + tile(photoCount, photoCount === 1 ? 'Photo' : 'Photos');
+    + tile(spotCount, 'Places stayed') + tile(photoCount, photoCount === 1 ? 'Photo' : 'Photos') + tile(videoCount, videoCount === 1 ? 'Video' : 'Videos');
 
   $('#coverage').innerHTML = meter('countries', countries.size, 195) + meter('US states', states.size, 50);
 
@@ -479,9 +525,9 @@ function renderStats() {
     }).join('')}<div class="tl-row tl-axis"><div></div><div class="tl-track">${ticks.map(d => `<span style="left:${pct(d)}%">${d.getMonth() ? MONTHS[d.getMonth()] : d.getFullYear()}</span>`).join('')}</div></div></div>`;
   } else $('#timeline').innerHTML = '<p class="hint">Add dates to see this.</p>';
 
-  $('#tripTable').innerHTML = `<thead><tr><th>Trip</th><th>Where</th><th>Dates</th><th class="r">Nights</th><th>Places stayed</th><th class="r">Photos</th></tr></thead><tbody>${all.map(t => `
-    <tr><td><a href="#/trip/${esc(t.id)}">${esc(t.title)}</a></td><td>${esc(t.region.replace(', USA', ', US'))}</td><td>${esc(fmtRange(t.from, t.to) || '—')}</td><td class="r">${nights(t) || '—'}</td><td>${esc(spotsOf(t).map(x => x.name).join(', ') || '—')}</td><td class="r">${t.photos.length}</td></tr>`).join('')}</tbody>
-    <tfoot><tr><td>Total</td><td>${plural(countries.size, 'country').replace('countrys', 'countries')}</td><td></td><td class="r">${totalNights}</td><td>${spotCount}</td><td class="r">${photoCount}</td></tr></tfoot>`;
+  $('#tripTable').innerHTML = `<thead><tr><th>Trip</th><th>Where</th><th>Dates</th><th class="r">Nights</th><th>Places stayed</th><th class="r">Photos</th><th class="r">Videos</th></tr></thead><tbody>${all.map(t => `
+    <tr><td><a href="#/trip/${esc(t.id)}">${esc(t.title)}</a></td><td>${esc(t.region.replace(', USA', ', US'))}</td><td>${esc(fmtRange(t.from, t.to) || '—')}</td><td class="r">${nights(t) || '—'}</td><td>${esc(spotsOf(t).map(x => x.name).join(', ') || '—')}</td><td class="r">${countOf(t).photo}</td><td class="r">${countOf(t).video}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total</td><td>${plural(countries.size, 'country').replace('countrys', 'countries')}</td><td></td><td class="r">${totalNights}</td><td>${spotCount}</td><td class="r">${photoCount}</td><td class="r">${videoCount}</td></tr></tfoot>`;
 }
 
 // One shared tooltip for every chart mark with a data-tip.
@@ -539,8 +585,9 @@ $('#albumFiles').addEventListener('change', async e => {
   albumBusy = true;
   try {
     const res = await uploadPhotos(id, files, m => { st.textContent = m; });
-    st.textContent = '';
-    toast(`Added ${plural(res.added, 'photo')}` + (res.failed ? `. ${plural(res.failed, 'photo')} couldn't be read.` : '.'));
+    // Problems stay on the page, one per line, so there's time to read them; a clean upload just toasts.
+    st.innerHTML = res.failed || res.skipped.photo || res.skipped.video ? `<ul class="notes">${uploadSummary(res).map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : '';
+    toast(res.added ? uploadSummary({ ...res, skipped: { photo: 0, video: 0 }, problems: [] }).join(' ') : 'Nothing was added.');
   } catch (err) { st.textContent = 'Could not save photos: ' + err.message; }
   albumBusy = false;
 });
@@ -554,14 +601,18 @@ function openLightbox(i) { lbI = i; showPhoto(); if (!lb.open) lb.showModal(); }
 function showPhoto() {
   const t = tripById(albumId), p = t?.photos[lbI];
   if (!p) { lb.close(); return; }
-  const img = $('#lbImg');
-  img.src = store.url(p.display);
+  const img = $('#lbImg'), vid = $('#lbVid');
+  vid.pause();
+  img.hidden = isVid(p); vid.hidden = !isVid(p);
+  if (isVid(p)) { vid.poster = store.url(p.poster); vid.src = store.url(p.display); img.removeAttribute('src'); }
+  else { img.src = store.url(p.display); vid.removeAttribute('src'); vid.load(); }
   img.alt = `Photo ${lbI + 1} of ${t.photos.length} from ${t.title}`;
   $('#lbCap').textContent = [`${lbI + 1} / ${t.photos.length}`, p.takenAt ? fmtDay(p.takenAt) + (p.takenAt.length > 10 ? ', ' + p.takenAt.slice(11, 16) : '') : ''].filter(Boolean).join(' · ');
   lb.querySelectorAll('[data-edit]').forEach(b => { b.hidden = !canEdit(); });
   $('#lbCover').disabled = t.cover === p.id;
   $('#lbCover').textContent = t.cover === p.id ? 'Cover photo' : 'Make cover';
-  $('#lbDown').textContent = store.keepsOriginals && p.original ? 'Download original' : 'Download';
+  $('#lbDown').textContent = isVid(p) ? 'Download video' : store.keepsOriginals && p.original ? 'Download original' : 'Download';
+  $('#lbCover').hidden = !canEdit() || isVid(p);
   lbDelArmed = false; $('#lbDel').textContent = 'Delete';
   const n = t.photos.length;
   $('#lbPrev').hidden = $('#lbNext').hidden = n < 2;
@@ -571,7 +622,8 @@ $('#lbPrev').addEventListener('click', () => stepPhoto(-1));
 $('#lbNext').addEventListener('click', () => stepPhoto(1));
 lb.addEventListener('keydown', e => { if (e.key === 'ArrowLeft') stepPhoto(-1); if (e.key === 'ArrowRight') stepPhoto(1); });
 let swipeX = null;
-$('#lbFig').addEventListener('pointerdown', e => { swipeX = e.clientX; });
+$('#lbFig').addEventListener('pointerdown', e => { swipeX = e.target.closest('video') ? null : e.clientX; });
+lb.addEventListener('close', () => $('#lbVid').pause());
 $('#lbFig').addEventListener('pointerup', e => { if (swipeX !== null && Math.abs(e.clientX - swipeX) > 50) stepPhoto(e.clientX < swipeX ? 1 : -1); swipeX = null; });
 
 $('#lbDown').addEventListener('click', async () => {
@@ -582,7 +634,7 @@ $('#lbDown').addEventListener('click', async () => {
     const blob = await store.original(key);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = key === p.original ? (p.name || key.split('/').pop()) : key.split('/').pop();
+    a.download = key === p.original || isVid(p) ? (p.name || key.split('/').pop()) : key.split('/').pop();
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   } catch (err) { toast('Could not download: ' + err.message); }
@@ -602,9 +654,9 @@ $('#lbDel').addEventListener('click', async () => {
       const x = list.find(y => y.id === t.id);
       if (!x) return;
       x.photos = x.photos.filter(y => y.id !== p.id);
-      if (x.cover === p.id) x.cover = x.photos[0]?.id || '';
+      if (x.cover === p.id) x.cover = (x.photos.find(y => !isVid(y)) || x.photos[0])?.id || '';
     });
-    for (const k of [p.thumb, p.display, p.original]) store.delPhoto(k).catch(() => {});
+    for (const k of keysOf(p)) store.delPhoto(k).catch(() => {});
     const n = tripById(albumId)?.photos.length || 0;
     if (!n) lb.close(); else { lbI = Math.min(lbI, n - 1); showPhoto(); }
   } catch (err) { toast('Could not delete: ' + err.message); }

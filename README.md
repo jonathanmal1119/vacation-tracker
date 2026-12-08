@@ -17,6 +17,7 @@ The public site is view-only. To add a trip, go to **`/add`** (for example `http
 - **States and countries** (Vermont, Japan) light up on their own.
 - **Photos** are shrunk in the browser before upload: a 2048px copy to view, a 480px thumbnail for the trip's photo grid, and the untouched original (with its date and GPS) kept privately for download.
 - **Dates** fill themselves in from the photos if you leave them blank.
+- **Limits:** each trip holds up to **10 photos and 2 videos**. Videos must be **1 minute or shorter, 1080p, and under 100 MB** (the most the upload server takes at once). On iPhone: Settings → Camera → Record Video → 1080p. Videos are kept exactly as recorded, with a still frame for the grid.
 
 ## Try it on your computer
 

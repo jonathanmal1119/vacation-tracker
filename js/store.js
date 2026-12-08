@@ -83,7 +83,7 @@ function localStore() {
     canEdit: () => true,
     async load() {
       const list = await run('kv', 'readonly', s => s.get('trips'));
-      if (list) for (const t of list) for (const p of t.photos) for (const k of [p.thumb, p.display]) cache(k, await run('blobs', 'readonly', s => s.get(k)));
+      if (list) for (const t of list) for (const p of t.photos) for (const k of [p.thumb, p.display, p.poster].filter(Boolean)) cache(k, await run('blobs', 'readonly', s => s.get(k)));
       return list ?? null;
     },
     async mutate(fn, fallback) {

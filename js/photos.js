@@ -53,10 +53,10 @@ async function decode(file) {
 
 const encode = (canvas, type, q) => new Promise(res => canvas.toBlob(res, type, q));
 
-async function resize(img, max, q) {
-  const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+async function resize(img, max, q, sw = img.naturalWidth, sh = img.naturalHeight) {
+  const s = Math.min(1, max / Math.max(sw, sh));
   const c = document.createElement('canvas');
-  c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+  c.width = Math.round(sw * s); c.height = Math.round(sh * s);
   c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   let blob = await encode(c, 'image/webp', q);
   if (!blob || blob.type !== 'image/webp') blob = await encode(c, 'image/jpeg', q + 0.05);
@@ -69,4 +69,46 @@ export async function processPhoto(file) {
   const display = await resize(img, 2048, 0.82);
   const thumb = await resize(img, 480, 0.72);
   return { meta, display, thumb };
+}
+
+// ---------- videos
+// Kept exactly as recorded, plus a still frame for the grid and the player's poster.
+// The limits keep each trip small: 1 minute, 1080p, and under 100 MB (the most the
+// upload server takes in one go).
+export const VIDEO_LIMITS = { seconds: 60, side: 1080, bytes: 100 * 1024 * 1024 };
+export const isVideo = f => /^video\//.test(f.type) || /\.(mov|mp4|m4v|webm)$/i.test(f.name);
+
+const mins = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const once = (el, ok, ms, msg) => new Promise((res, rej) => {
+  const t = setTimeout(() => rej(new Error(msg)), ms);
+  el.addEventListener(ok, () => { clearTimeout(t); res(); }, { once: true });
+  el.addEventListener('error', () => { clearTimeout(t); rej(new Error(msg)); }, { once: true });
+});
+
+export async function processVideo(file) {
+  if (file.size > VIDEO_LIMITS.bytes) {
+    throw new Error(`${file.name} is ${Math.round(file.size / 1048576)} MB. Videos need to be under 100 MB: trim it, or record at 1080p.`);
+  }
+  const url = URL.createObjectURL(file), v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url;
+  const unreadable = `This browser can't open ${file.name}. Try Safari, or add it from your phone.`;
+  try {
+    await once(v, 'loadedmetadata', 20000, unreadable);
+    // Some recordings (often from Android or the web) don't state their length until you seek to the end.
+    if (!Number.isFinite(v.duration)) { v.currentTime = 1e7; await once(v, 'seeked', 15000, unreadable); }
+    const { duration, videoWidth: w, videoHeight: h } = v;
+    if (!w || !h) throw new Error(unreadable);
+    if (duration > VIDEO_LIMITS.seconds + 0.9) {
+      throw new Error(`${file.name} is ${mins(duration)} long. Keep videos to 1 minute: trim it on your phone first.`);
+    }
+    if (Math.min(w, h) > VIDEO_LIMITS.side) {
+      throw new Error(`${file.name} is ${Math.max(w, h) >= 3800 ? '4K' : `${w}×${h}`}. Videos need to be 1080p (on iPhone: Settings → Camera → Record Video → 1080p).`);
+    }
+    v.currentTime = Math.min(0.5, duration / 2);
+    await once(v, 'seeked', 15000, unreadable);
+    const poster = await resize(v, 1280, 0.8, w, h);
+    const thumb = await resize(v, 480, 0.72, w, h);
+    const ext = (file.name.split('.').pop() || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'mp4';
+    return { meta: { duration: Math.round(duration * 10) / 10, w, h, takenAt: '' }, poster, thumb, ext };
+  } finally { v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); }
 }
