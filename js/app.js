@@ -1,4 +1,4 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=16';
+import { makeGlobe, fitGlobe } from './globe.js?v=17';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
 import { processPhoto } from './photos.js';
 import { makeStore } from './store.js';
@@ -208,7 +208,7 @@ $('#mode').addEventListener('click', e => {
 $('#addBtn').addEventListener('click', () => openEditor());
 // Add buttons on the Trips page switch this tab into edit mode, the same as visiting /add.
 document.addEventListener('click', e => {
-  if (!e.target.closest('[data-add]')) return;
+  if (!e.target.closest('[data-add]') || !store.canEdit()) return;
   if (!editMode) { editMode = true; try { sessionStorage.setItem(EDIT_KEY, '1'); } catch (err) {} render(); }
   openEditor();
 });
@@ -329,6 +329,8 @@ let view = 'map', albumId = null, albumBusy = false;
 
 function renderChrome() {
   const editing = canEdit();
+  // Add buttons on the Trips page show only on a device that's signed in.
+  document.querySelectorAll('button[data-add]').forEach(b => { b.hidden = !store.canEdit(); });
   document.querySelectorAll('[data-nav]').forEach(a => {
     const on = a.dataset.nav === (view === 'trip' ? 'trips' : view);
     a.classList.toggle('on', on);
@@ -364,7 +366,7 @@ function renderTrips() {
         ${sp.length ? `<p class="card-spots">${PIN}${esc(sp.join(' · '))}</p>` : ''}
       </div>
     </a>`;
-  }).join('') + `<button class="card add-card" data-add><span class="add-plus" aria-hidden="true">+</span><b>Add a trip</b><span>Somewhere new, or one we forgot</span></button>`;
+  }).join('') + (store.canEdit() ? `<button class="card add-card" data-add><span class="add-plus" aria-hidden="true">+</span><b>Add a trip</b><span>Somewhere new, or one we forgot</span></button>` : '');
 }
 
 function renderTrip() {
