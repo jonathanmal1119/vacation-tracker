@@ -1,6 +1,6 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=24';
+import { makeGlobe, fitGlobe } from './globe.js?v=25';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
-import { processPhoto, processVideo, isVideo } from './photos.js?v=24';
+import { processPhoto, processVideo, isVideo } from './photos.js?v=25';
 import { makeStore } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -414,19 +414,44 @@ function renderTrips() {
   const stat = (v, l) => `<li><b>${v}</b><span>${l}</span></li>`;
   $('#stats').innerHTML = stat(trips.length, trips.length === 1 ? 'trip' : 'trips') + stat(countries, countries === 1 ? 'country' : 'countries')
     + stat(states, states === 1 ? 'US state' : 'US states') + (n ? stat(n, n === 1 ? 'night away' : 'nights away') : '');
-  $('#cards').innerHTML = byDate().map(t => {
-    const when = fmtRange(t.from, t.to), sp = spotsOf(t).map(x => x.name).filter(x => x !== t.title);
-    const meta = [when, nights(t) ? plural(nights(t), 'night') : '', mediaLabel(t)].filter(Boolean);
-    return `<a class="card" href="#/trip/${esc(t.id)}">
-      <div class="card-art">${tripArt(t, 480, 300, false)}</div>
-      <div class="card-body">
-        <p class="eyebrow">${esc(regionNote(t) || (t.region.endsWith(', USA') ? 'USA' : t.region))}</p>
-        <h2>${esc(t.title)}</h2>
-        <p class="card-meta">${esc(meta.join(' · ') || 'Dates not set')}</p>
-        ${sp.length ? `<p class="card-spots">${PIN}${esc(sp.join(' · '))}</p>` : ''}
-      </div>
-    </a>`;
+  // Group by the year each trip started, newest first. Each year folds up; folded years are remembered.
+  const groups = new Map();
+  for (const t of byDate()) { const y = (t.from || '').slice(0, 4) || 'No date'; if (!groups.has(y)) groups.set(y, []); groups.get(y).push(t); }
+  const shut = foldedYears();
+  $('#cards').innerHTML = [...groups].map(([y, list]) => {
+    const open = !shut.has(y), nn = list.reduce((sum, t) => sum + nights(t), 0);
+    return `<section class="year${open ? '' : ' shut'}">
+      <h2 class="year-h"><button class="year-btn" data-year="${esc(y)}" aria-expanded="${open}" aria-controls="yr-${esc(y)}">
+        <svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        <span class="yr">${esc(y)}</span><span class="yr-meta">${esc([plural(list.length, 'trip'), nn ? plural(nn, 'night') : ''].filter(Boolean).join(' · '))}</span>
+      </button></h2>
+      <div class="cards" id="yr-${esc(y)}"${open ? '' : ' hidden'}>${list.map(cardHtml).join('')}</div>
+    </section>`;
   }).join('');
+}
+const FOLD_KEY = 'vt-folded-years';
+function foldedYears() { try { return new Set(JSON.parse(localStorage.getItem(FOLD_KEY) || '[]')); } catch (e) { return new Set(); } }
+$('#cards').addEventListener('click', e => {
+  const b = e.target.closest('.year-btn'); if (!b) return;
+  const y = b.dataset.year, shut = foldedYears(), open = b.getAttribute('aria-expanded') !== 'true';
+  if (open) shut.delete(y); else shut.add(y);
+  try { localStorage.setItem(FOLD_KEY, JSON.stringify([...shut])); } catch (err) {}
+  b.setAttribute('aria-expanded', open);
+  b.closest('.year').classList.toggle('shut', !open);
+  document.getElementById('yr-' + y).hidden = !open;
+});
+function cardHtml(t) {
+  const when = fmtRange(t.from, t.to), sp = spotsOf(t).map(x => x.name).filter(x => x !== t.title);
+  const meta = [when, nights(t) ? plural(nights(t), 'night') : '', mediaLabel(t)].filter(Boolean);
+  return `<a class="card" href="#/trip/${esc(t.id)}">
+    <div class="card-art">${tripArt(t, 480, 300, false)}</div>
+    <div class="card-body">
+      <p class="eyebrow">${esc(regionNote(t) || (t.region.endsWith(', USA') ? 'USA' : t.region))}</p>
+      <h2>${esc(t.title)}</h2>
+      <p class="card-meta">${esc(meta.join(' · ') || 'Dates not set')}</p>
+      ${sp.length ? `<p class="card-spots">${PIN}${esc(sp.join(' · '))}</p>` : ''}
+    </div>
+  </a>`;
 }
 
 function renderTrip() {
