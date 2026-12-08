@@ -1,6 +1,6 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=22';
+import { makeGlobe, fitGlobe } from './globe.js?v=23';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
-import { processPhoto, processVideo, isVideo } from './photos.js?v=22';
+import { processPhoto, processVideo, isVideo } from './photos.js?v=23';
 import { makeStore } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -10,10 +10,8 @@ const store = makeStore(window.VT_CONFIG || {});
 
 // Edit mode: the public site is view-only. Visiting /add turns this tab into edit mode
 // until it's closed or you press Leave edit mode. Saving to the cloud still needs the passcode.
-const EDIT_KEY = 'vt-edit';
-let editMode = false;
-try { editMode = sessionStorage.getItem(EDIT_KEY) === '1'; } catch (e) {}
-const canEdit = () => editMode && store.canEdit();
+// Signed in on this device = can add and edit. Nothing else turns editing on.
+const canEdit = () => store.canEdit();
 
 let regions = [], trips = [], selId = null, globe = null, pinKey = '';
 
@@ -252,20 +250,8 @@ $('#list').addEventListener('click', e => {
 });
 $('#mode').addEventListener('click', e => {
   if (e.target.id === 'signout') { store.lock(); render(); toast('Signed out on this device.'); }
-  if (e.target.id === 'leaveEdit') {
-    editMode = false;
-    try { sessionStorage.removeItem(EDIT_KEY); } catch (err) {}
-    render();
-    toast('Back to the view-only site.');
-  }
 });
 $('#addBtn').addEventListener('click', () => openEditor());
-// Add buttons on the Trips page switch this tab into edit mode, the same as visiting /add.
-document.addEventListener('click', e => {
-  if (!e.target.closest('[data-add]') || !store.canEdit()) return;
-  if (!editMode) { editMode = true; try { sessionStorage.setItem(EDIT_KEY, '1'); } catch (err) {} render(); }
-  openEditor();
-});
 $('#signin').addEventListener('click', () => openSignin());
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 
@@ -306,8 +292,7 @@ $('#addPlaceRow').addEventListener('click', () => addPlaceRow().querySelector('.
 $('#placeRows').addEventListener('click', e => { const b = e.target.closest('.p-del'); if (b) b.closest('.prow').remove(); });
 
 function openEditor(id = null, place = null) {
-  if (!editMode) return;
-  if (!store.canEdit()) return openSignin();
+  if (!canEdit()) return;
   const t = id ? tripById(id) : null;
   draft = { id: t ? t.id : null, place: t ? { title: t.title, where: t.where || t.region, region: t.region, lat: t.lat, lng: t.lng, pin: t.pin } : place };
   $('#editForm').reset(); $('#results').innerHTML = ''; $('#editStatus').textContent = '';
@@ -409,20 +394,15 @@ let view = 'map', albumId = null, albumBusy = false;
 
 function renderChrome() {
   const editing = canEdit();
-  // Add buttons on the Trips page show only on a device that's signed in.
-  document.querySelectorAll('button[data-add]').forEach(b => { b.hidden = !store.canEdit(); });
   document.querySelectorAll('[data-nav]').forEach(a => {
     const on = a.dataset.nav === (view === 'trip' ? 'trips' : view);
     a.classList.toggle('on', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   $('#addBtn').hidden = !editing;
-  $('#signin').hidden = !editMode || store.canEdit() || store.mode !== 'cloud';
-  const leave = ' <button id="leaveEdit">Leave edit mode</button>';
-  $('#mode').innerHTML = !editMode ? ''
-    : store.mode === 'local' ? 'Edit mode. Saving to this browser only until photo storage is connected.' + leave
-    : store.canEdit() ? 'Edit mode, signed in on this device. <button id="signout">Sign out</button>' + leave
-    : 'Edit mode. Sign in to make changes.' + leave;
+  $('#signin').hidden = editing || store.mode !== 'cloud';
+  $('#mode').innerHTML = store.mode === 'local' ? 'Saving to this browser only until photo storage is connected.'
+    : editing ? 'Signed in on this device. <button id="signout">Sign out</button>' : '';
 }
 
 function renderTrips() {
@@ -446,7 +426,7 @@ function renderTrips() {
         ${sp.length ? `<p class="card-spots">${PIN}${esc(sp.join(' · '))}</p>` : ''}
       </div>
     </a>`;
-  }).join('') + (store.canEdit() ? `<button class="card add-card" data-add><span class="add-plus" aria-hidden="true">+</span><b>Add a trip</b><span>Somewhere new, or one we forgot</span></button>` : '');
+  }).join('');
 }
 
 function renderTrip() {
@@ -748,7 +728,6 @@ $('#lbDel').addEventListener('click', async () => {
       .onPolygonClick(f => {
         const hit = byDate().find(t => t.region === f.properties.label);
         if (hit) select(hit.id);
-        else if (canEdit()) openEditor(null, placeFromRegion(f));
       })
       .ringLat('lat').ringLng('lng').ringColor(() => k => `rgba(255,207,110,${0.8 * (1 - k)})`)
       .ringMaxRadius(4).ringPropagationSpeed(1.5).ringRepeatPeriod(motion ? 2200 : 0)
@@ -771,7 +750,7 @@ $('#lbDel').addEventListener('click', async () => {
     $('#msg').remove();
     renderGlobe();
     // /add opens the form only when already signed in; otherwise the header shows Sign in.
-    if (addOnLoad && editMode && store.canEdit()) openEditor();
+    if (addOnLoad && canEdit()) openEditor();
     const r = parseRoute();
     if (r.view === 'map' && r.id && tripById(r.id)) select(r.id);
     else if (selId) { const t = tripById(selId); globe.pointOfView({ lat: t.lat, lng: t.lng, altitude: 0.7 }, 0); applyZoom(0.7); }
