@@ -1,6 +1,10 @@
 # Our Vacation Map
 
-A night-time globe where every place we've been is lit up in daylight. Click a lit place to see the trip or open its photo album.
+A night-time globe where every place we've been is lit up in daylight, plus a page for every trip.
+
+- **Map** (`#/`): the globe and a list of trips. The pin next to a trip turns the globe to it.
+- **Trips** (`#/trips`): a card for each trip, with totals at the top.
+- **A trip** (`#/trip/<id>`): its dates, the places we stayed, notes and photos. Until a trip has photos, it shows a little map of the place.
 
 ## Adding and editing trips
 
@@ -10,7 +14,7 @@ The public site is view-only. To add a trip, go to **`/add`** (for example `http
 
 - **Cities and areas** (Poconos, Boston, Kyoto) light up their state or country and get a pin with their name.
 - **States and countries** (Vermont, Japan) light up on their own.
-- **Photos** are shrunk in the browser before upload: a 2048px copy to view, a 480px thumbnail for the album grid, and the untouched original (with its date and GPS) kept privately for download.
+- **Photos** are shrunk in the browser before upload: a 2048px copy to view, a 480px thumbnail for the trip's photo grid, and the untouched original (with its date and GPS) kept privately for download.
 - **Dates** fill themselves in from the photos if you leave them blank.
 
 ## Try it on your computer
@@ -72,7 +76,7 @@ Trips added in browser-only mode before this step don't move over by themselves;
 |---|---|
 | `index.html`, `css/app.css` | The page and its look |
 | `add/index.html` | The `/add` address: switches the tab into edit mode and opens the Add form |
-| `js/app.js` | Everything on screen: globe, trip card, album, photo viewer, add/edit form |
+| `js/app.js` | Everything on screen: the map, trips and trip pages, photo viewer, add/edit form |
 | `js/globe.js` | The globe, drawn flat on a canvas with d3 |
 | `js/places.js` | Countries and US states, and place search (OpenStreetMap) |
 | `js/photos.js` | Shrinking photos and reading their date and GPS |

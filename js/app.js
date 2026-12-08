@@ -1,4 +1,4 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=9';
+import { makeGlobe, fitGlobe } from './globe.js?v=10';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
 import { processPhoto } from './photos.js';
 import { makeStore } from './store.js';
@@ -29,6 +29,43 @@ const regionNote = t => t.region && !t.region.startsWith(t.title) ? t.region : '
 const spotsOf = t => Array.isArray(t.spots) && t.spots.length ? t.spots.filter(sp => Number.isFinite(sp.lat) && Number.isFinite(sp.lng))
   : t.pin && Number.isFinite(t.lat) && Number.isFinite(t.lng) ? [{ name: t.title, lat: t.lat, lng: t.lng }] : [];
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+const nights = t => t.from && t.to ? Math.round((day(t.to) - day(t.from)) / 864e5) : 0;
+const photoOrder = t => { const c = t.photos.find(p => p.id === t.cover); return c ? [c, ...t.photos.filter(p => p !== c)] : t.photos; };
+const regionOf = t => regions.find(f => f.properties.label === t.region);
+const PIN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+
+// A little map of a trip's state or country: its neighbours in the dark, the place itself
+// lit green, and a dot for each town we stayed in. Used where a trip has no photos yet.
+const artCache = new Map();
+function tripArt(t, w = 480, h = 300, labels = true) {
+  const f = regionOf(t);
+  if (!f || !window.d3) return '';
+  const key = [t.id, t.region, w, h, labels, JSON.stringify(spotsOf(t))].join('|');
+  if (artCache.has(key)) return artCache.get(key);
+  const [lng, lat] = d3.geoCentroid(f), pad = Math.min(w, h) * 0.14;
+  const proj = d3.geoAzimuthalEqualArea().rotate([-lng, -lat]).clipAngle(60)
+    .fitExtent([[pad, pad], [w - pad, h - pad]], f);
+  const [[x0, y0], [x1, y1]] = d3.geoPath(proj).bounds(f);
+  proj.clipExtent([[x0 - w, y0 - h], [x1 + w, y1 + h]]);
+  const path = d3.geoPath(proj);
+  const near = regions.filter(r => r !== f).map(r => path(r)).filter(Boolean)
+    .map(d => `<path d="${d}" class="ta-land"/>`).join('');
+  const dots = spotsOf(t).map(sp => {
+    const pt = proj([sp.lng, sp.lat]);
+    if (!pt) return '';
+    const [x, y] = pt.map(v => v.toFixed(1)), up = sp.side === 'top', down = sp.side === 'bottom';
+    const lx = up || down ? x : (+x + 9).toFixed(1), ly = up ? (+y - 10).toFixed(1) : down ? (+y + 20).toFixed(1) : (+y + 5).toFixed(1);
+    return `<circle cx="${x}" cy="${y}" r="5" class="ta-dot"/>` + (labels ? `<text x="${lx}" y="${ly}" class="ta-txt" text-anchor="${up || down ? 'middle' : 'start'}">${esc(sp.name)}</text>` : '');
+  }).join('');
+  const svg = `<svg class="ta" viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Map of ${esc(t.region)}">${near}<path d="${path(f)}" class="ta-lit"/>${dots}</svg>`;
+  artCache.set(key, svg);
+  return svg;
+}
+// The cover photo if there is one, otherwise the little map.
+const coverOf = (t, w, h, labels) => {
+  const c = photoOrder(t)[0];
+  return c ? `<img src="${esc(store.url(c.display))}" alt="" loading="lazy" decoding="async">` : tripArt(t, w, h, labels);
+};
 
 let toastTimer;
 function toast(msg) {
@@ -41,7 +78,6 @@ async function mutate(fn) {
   trips = await store.mutate(fn, trips);
   if (!tripById(selId)) selId = byDate()[0]?.id ?? null;
   render();
-  if (albumId) renderAlbum();
 }
 
 function fillDatesFromPhotos(t) {
@@ -128,7 +164,7 @@ function fly(t) {
 }
 
 // ---------- side panel
-function render() { renderGlobe(); renderSide(); }
+function render() { renderGlobe(); renderSide(); renderTrips(); renderTrip(); renderChrome(); }
 
 function renderSide() {
   const editing = canEdit();
@@ -137,19 +173,12 @@ function renderSide() {
   const states = [...regs].filter(r => r.endsWith(', USA')).length;
   const countries = new Set([...regs].map(r => r.endsWith(', USA') ? 'USA' : r)).size;
   $('#dark').textContent = `${195 - countries} countries and ${50 - states} US states are still in the dark.`;
-  $('#addBtn').hidden = !editing;
-  $('#signin').hidden = !editMode || store.canEdit() || store.mode !== 'cloud';
-  const leave = ' <button id="leaveEdit">Leave edit mode</button>';
-  $('#mode').innerHTML = !editMode ? ''
-    : store.mode === 'local' ? 'Edit mode. Saving to this browser only until photo storage is connected.' + leave
-    : store.canEdit() ? 'Edit mode, signed in on this device. <button id="signout">Sign out</button>' + leave
-    : 'Edit mode. Sign in to make changes.' + leave;
   $('#list').innerHTML = trips.length ? byDate().map(t => {
     const id = esc(t.id), when = fmtRange(t.from, t.to), name = esc(t.title);
     return `<li class="${t.id === selId ? 'on' : ''}">
-      <button class="open" data-act="album" data-id="${id}" aria-label="Open the ${name} album"><span class="nm">${name}</span><span class="dt">${esc(when || 'Dates not set')}${t.photos.length ? ' · ' + plural(t.photos.length, 'photo') : ''}</span></button>
+      <a class="open" href="#/trip/${id}"><span class="nm">${name}</span><span class="dt">${esc(when || 'Dates not set')}${t.photos.length ? ' · ' + plural(t.photos.length, 'photo') : ''}</span></a>
       ${editing ? `<button class="ico" data-act="edit" data-id="${id}" aria-label="Edit ${name}" title="Edit"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>` : ''}
-      <button class="ico pin" data-act="fly" data-id="${id}" aria-label="Show ${name} on the globe" title="Show on globe"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></button>
+      <button class="ico pin" data-act="fly" data-id="${id}" aria-label="Show ${name} on the globe" title="Show on globe">${PIN}</button>
     </li>`;
   }).join('') : '<li class="empty">No trips yet.</li>';
 }
@@ -165,7 +194,6 @@ $('#list').addEventListener('click', e => {
   if (!b) return;
   const id = b.dataset.id, act = b.dataset.act;
   if (act === 'fly') select(id);
-  if (act === 'album') { select(id, false); openAlbum(id); }
   if (act === 'edit') openEditor(id);
 });
 $('#mode').addEventListener('click', e => {
@@ -173,7 +201,7 @@ $('#mode').addEventListener('click', e => {
   if (e.target.id === 'leaveEdit') {
     editMode = false;
     try { sessionStorage.removeItem(EDIT_KEY); } catch (err) {}
-    render(); if (albumId) renderAlbum();
+    render();
     toast('Back to the view-only site.');
   }
 });
@@ -259,7 +287,7 @@ $('#editForm').addEventListener('submit', async e => {
     const files = [...$('#fPhotos').files];
     let res = null;
     if (files.length) res = await uploadPhotos(id, files, m => { status.textContent = m; });
-    setBusy(false); ed.close(); select(id);
+    setBusy(false); ed.close(); if (view === 'map') select(id); else if (isNew) go('#/trip/' + id);
     toast(isNew ? `The sun just came up over ${fields.title}.` : 'Saved.' + (res?.failed ? ` ${plural(res.failed, 'photo')} couldn't be read.` : ''));
   } catch (err) {
     setBusy(false); status.textContent = 'Could not save: ' + err.message;
@@ -274,7 +302,7 @@ $('#delTrip').addEventListener('click', async () => {
   try {
     await mutate(list => { const i = list.findIndex(x => x.id === t.id); if (i >= 0) list.splice(i, 1); });
     for (const p of t.photos) for (const k of [p.thumb, p.display, p.original]) store.delPhoto(k).catch(() => {});
-    setBusy(false); ed.close(); toast(`${t.title} is back in the dark.`);
+    setBusy(false); ed.close(); if (view === 'trip') go('#/trips', true); toast(`${t.title} is back in the dark.`);
   } catch (err) { setBusy(false); $('#editStatus').textContent = 'Could not delete: ' + err.message; }
 });
 
@@ -290,32 +318,99 @@ $('#signinForm').addEventListener('submit', async e => {
   } catch (err) { st.textContent = 'Could not reach the server: ' + err.message; }
 });
 
-// ---------- album
-const al = $('#album');
-let albumId = null, albumBusy = false;
+// ---------- pages: #/ (map), #/trips, #/trip/<id>
+let view = 'map', albumId = null, albumBusy = false;
 
-function openAlbum(id, push = true) {
-  if (!tripById(id)) return;
-  albumId = id; renderAlbum();
-  if (!al.open) al.showModal();
-  if (push && location.hash !== '#trip-' + id) history.pushState(null, '', '#trip-' + id);
-}
-function renderAlbum() {
-  const t = tripById(albumId);
-  if (!t) { al.close(); return; }
+function renderChrome() {
   const editing = canEdit();
-  $('#albumTitle').textContent = t.title;
-  $('#albumSub').textContent = [regionNote(t), fmtRange(t.from, t.to), t.photos.length ? plural(t.photos.length, 'photo') : ''].filter(Boolean).join(' · ');
-  $('#albumAdd').hidden = !editing;
+  document.querySelectorAll('[data-nav]').forEach(a => {
+    const on = a.dataset.nav === (view === 'trip' ? 'trips' : view);
+    a.classList.toggle('on', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  $('#addBtn').hidden = !editing;
+  $('#signin').hidden = !editMode || store.canEdit() || store.mode !== 'cloud';
+  const leave = ' <button id="leaveEdit">Leave edit mode</button>';
+  $('#mode').innerHTML = !editMode ? ''
+    : store.mode === 'local' ? 'Edit mode. Saving to this browser only until photo storage is connected.' + leave
+    : store.canEdit() ? 'Edit mode, signed in on this device. <button id="signout">Sign out</button>' + leave
+    : 'Edit mode. Sign in to make changes.' + leave;
+}
+
+function renderTrips() {
+  if (view !== 'trips') return;
+  const regs = new Set(trips.map(t => t.region));
+  const states = [...regs].filter(r => r.endsWith(', USA')).length;
+  const countries = new Set([...regs].map(r => r.endsWith(', USA') ? 'USA' : r)).size;
+  const n = trips.reduce((sum, t) => sum + nights(t), 0);
+  const stat = (v, l) => `<li><b>${v}</b><span>${l}</span></li>`;
+  $('#stats').innerHTML = stat(trips.length, trips.length === 1 ? 'trip' : 'trips') + stat(countries, countries === 1 ? 'country' : 'countries')
+    + stat(states, states === 1 ? 'US state' : 'US states') + (n ? stat(n, n === 1 ? 'night away' : 'nights away') : '');
+  $('#cards').innerHTML = trips.length ? byDate().map(t => {
+    const when = fmtRange(t.from, t.to), sp = spotsOf(t).map(x => x.name).filter(x => x !== t.title);
+    const meta = [when, nights(t) ? plural(nights(t), 'night') : '', t.photos.length ? plural(t.photos.length, 'photo') : ''].filter(Boolean);
+    return `<a class="card" href="#/trip/${esc(t.id)}">
+      <div class="card-art">${coverOf(t, 480, 300, false)}</div>
+      <div class="card-body">
+        <p class="eyebrow">${esc(regionNote(t) || (t.region.endsWith(', USA') ? 'USA' : t.region))}</p>
+        <h2>${esc(t.title)}</h2>
+        <p class="card-meta">${esc(meta.join(' · ') || 'Dates not set')}</p>
+        ${sp.length ? `<p class="card-spots">${PIN}${esc(sp.join(' · '))}</p>` : ''}
+      </div>
+    </a>`;
+  }).join('') : `<p class="hint">No trips yet.${canEdit() ? ' Press Add vacation to start.' : ''}</p>`;
+}
+
+function renderTrip() {
+  if (view !== 'trip') return;
+  const t = tripById(albumId);
+  if (!t) { go('#/trips', true); return; }
+  const editing = canEdit(), when = fmtRange(t.from, t.to), n = nights(t);
+  document.title = `${t.title} · Jon & Tiff's Vacations`;
+  $('#tripArt').innerHTML = coverOf(t, 640, 440, true);
+  $('#tripRegion').textContent = regionNote(t) || (t.region.endsWith(', USA') ? 'USA' : t.region);
+  $('#tripTitle').textContent = t.title;
+  $('#tripWhen').textContent = when ? when + (n ? ` · ${plural(n, 'night')}` : '') : 'Dates not set';
+  $('#tripSpots').innerHTML = spotsOf(t).map(sp => `<li>${PIN}${esc(sp.name)}</li>`).join('');
+  $('#tripNote').textContent = t.note || '';
+  $('#tripNote').hidden = !t.note;
+  $('#tripMap').href = '#/map/' + t.id;
+  $('#tripEdit').hidden = $('#albumAdd').hidden = !editing;
+  $('#photoCount').textContent = t.photos.length ? plural(t.photos.length, 'photo') : '';
   $('#thumbs').innerHTML = t.photos.length
     ? t.photos.map((p, i) => `<button class="th" data-i="${i}" aria-label="Open photo ${i + 1}"><img loading="lazy" decoding="async" src="${esc(store.url(p.thumb))}" alt="" width="240" height="240"></button>`).join('')
-    : `<p class="hint">No photos here yet.${editing ? ' Press Add photos to bring some in.' : ''}</p>`;
+    : `<div class="empty-photos"><p><b>No photos yet.</b>${editing ? ' Press Add photos to bring some in.' : ' They\'re on their way.'}</p></div>`;
 }
-al.addEventListener('cancel', e => { if (albumBusy) e.preventDefault(); });
-al.addEventListener('close', () => {
-  albumId = null;
-  if (location.hash.startsWith('#trip-')) history.pushState(null, '', location.pathname + location.search);
-});
+
+// Hash routes keep this a single page that works on GitHub Pages. Old #trip-<id> links still work.
+function parseRoute() {
+  const h = location.hash;
+  let m;
+  if ((m = h.match(/^#\/trip\/([A-Za-z0-9_-]+)$/)) || (m = h.match(/^#trip-([A-Za-z0-9_-]+)$/))) return { view: 'trip', id: m[1] };
+  if ((m = h.match(/^#\/map\/([A-Za-z0-9_-]+)$/))) return { view: 'map', id: m[1] };
+  if (h === '#/trips') return { view: 'trips' };
+  return { view: 'map' };
+}
+function go(hash, replace = false) {
+  if (location.hash === hash) return route();
+  if (replace) history.replaceState(null, '', hash); else history.pushState(null, '', hash);
+  route();
+}
+function route() {
+  const r = parseRoute(), prev = view;
+  if (lb.open) lb.close();
+  view = r.view;
+  albumId = r.view === 'trip' ? r.id : null;
+  for (const v of ['map', 'trips', 'trip']) $('#view-' + v).hidden = v !== view;
+  if (view !== 'trip') document.title = "Jon & Tiff's Vacations";
+  render();
+  if (view === 'map' && r.id && tripById(r.id)) select(r.id);
+  if (prev !== view || view === 'trip') scrollTo({ top: 0, behavior: 'instant' });
+  if (view === 'trip') { const t = tripById(albumId); if (t) selId = t.id; }
+}
+addEventListener('popstate', route);
+
+$('#tripEdit').addEventListener('click', () => openEditor(albumId));
 $('#albumAdd').addEventListener('click', () => $('#albumFiles').click());
 $('#albumFiles').addEventListener('change', async e => {
   const files = [...e.target.files], id = albumId, st = $('#albumStatus');
@@ -330,13 +425,6 @@ $('#albumFiles').addEventListener('change', async e => {
   albumBusy = false;
 });
 $('#thumbs').addEventListener('click', e => { const b = e.target.closest('.th'); if (b) openLightbox(+b.dataset.i); });
-
-function route() {
-  const m = location.hash.match(/^#trip-([A-Za-z0-9_-]+)$/);
-  if (m && tripById(m[1])) { select(m[1]); openAlbum(m[1], false); }
-  else if (al.open) al.close();
-}
-addEventListener('popstate', route);
 
 // ---------- lightbox
 const lb = $('#lightbox');
@@ -404,6 +492,7 @@ $('#lbDel').addEventListener('click', async () => {
 
 // ---------- start
 (async () => {
+  const addOnLoad = location.hash === '#add';
   try {
     const seed = await fetch('data/trips.json').then(r => r.json());
     const [regs, saved] = await Promise.all([
@@ -416,7 +505,8 @@ $('#lbDel').addEventListener('click', async () => {
     if (saved) for (const t of trips) { const s = seed.find(x => x.id === t.id); if (s && !t.from && s.from) { t.from = s.from; t.to = s.to; } if (s && !t.spots && s.spots) t.spots = s.spots; }
     $('#regionList').innerHTML = regions.map(f => f.properties.label).sort().map(l => `<option value="${esc(l)}"></option>`).join('');
     selId = byDate()[0]?.id ?? null;
-    renderSide();
+    if (location.hash === '#add') history.replaceState(null, '', location.pathname + location.search);
+    route();
 
     const el = $('#globe');
     globe = (await makeGlobe(el))
@@ -453,11 +543,9 @@ $('#lbDel').addEventListener('click', async () => {
     fitGlobe(globe, el);
     $('#msg').remove();
     renderGlobe();
-    if (location.hash === '#add') {
-      history.replaceState(null, '', location.pathname + location.search);
-      if (editMode) openEditor();
-    }
-    if (location.hash) route();
+    if (addOnLoad && editMode) openEditor();
+    const r = parseRoute();
+    if (r.view === 'map' && r.id && tripById(r.id)) select(r.id);
     else if (selId) { const t = tripById(selId); globe.pointOfView({ lat: t.lat, lng: t.lng, altitude: 0.7 }, 0); applyZoom(0.7); }
   } catch (err) {
     console.error(err);
