@@ -1,6 +1,6 @@
 /* Day & night: the Earth at night, with the places we've been lit in daylight.
    Night navy and city-light gold everywhere. */
-:root{color-scheme:dark;--bg:#060a1a;--ink:#eef1ff;--soft:#9aa3c7;--gold:#ffcf6e;--day:#8fd96b;--card:#fff8e6;--cink:#1b2140;--csoft:#5b6182;--line:rgb(255 255 255/.12);--red:#c2412d;--panel:#0c1430;--panel2:#111c3f;--serif:Fraunces,Georgia,serif}
+:root{color-scheme:dark;--bg:#060a1a;--ink:#eef1ff;--soft:#9aa3c7;--gold:#ffcf6e;--day:#8fd96b;--card:#fff8e6;--cink:#1b2140;--csoft:#5b6182;--line:rgb(255 255 255/.12);--red:#c2412d;--panel:#0c1430;--panel2:#111c3f;--serif:Outfit,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Outfit,system-ui,sans-serif;overflow-x:clip}
 button,input,textarea{font:inherit;color:inherit}
@@ -14,8 +14,8 @@ button{cursor:pointer}
 /* top navigation */
 .topbar{position:sticky;top:0;z-index:10;background:rgb(6 10 26/.78);backdrop-filter:blur(14px) saturate(1.4);-webkit-backdrop-filter:blur(14px) saturate(1.4);border-bottom:1px solid var(--line)}
 .nav-in{max-width:1320px;margin:0 auto;padding:10px max(4vw,16px);display:flex;align-items:center;gap:12px 28px;flex-wrap:wrap}
-.brand{display:inline-flex;align-items:center;gap:12px;text-decoration:none;font-family:var(--serif);font-size:22px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
-.brand em{font-style:italic;font-weight:400;color:var(--gold)}
+.brand{display:inline-flex;align-items:center;gap:12px;text-decoration:none;font-family:var(--serif);font-size:21px;font-weight:600;letter-spacing:-.01em;white-space:nowrap}
+.brand em{font-style:normal;font-weight:400;color:var(--gold)}
 .brand-mark{flex:none;filter:drop-shadow(0 0 10px rgb(255 207 110/.35))}
 .links{display:flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:99px;background:rgb(255 255 255/.03)}
 .links a{min-height:38px;display:inline-flex;align-items:center;padding:0 18px;border-radius:99px;text-decoration:none;color:var(--soft);font-weight:500;transition:color .2s,background .2s}
@@ -31,8 +31,8 @@ button{cursor:pointer}
 .eyebrow{margin:0 0 6px;font-size:13px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
 
 /* header */
-h1{margin:0;font-family:var(--serif);font-size:clamp(34px,4.6vw,56px);font-weight:400;line-height:1.05;letter-spacing:-.02em;text-wrap:balance}
-h1 #count{color:var(--gold);font-style:italic}
+h1{margin:0;font-family:var(--serif);font-size:clamp(34px,4.6vw,54px);font-weight:300;line-height:1.08;letter-spacing:-.02em;text-wrap:balance}
+h1 #count{color:var(--gold);font-weight:500}
 .sub{margin:10px 0 0;font-size:17px;color:var(--soft);font-weight:300}
 .head-actions{display:flex;flex-wrap:wrap;gap:10px}
 .add{min-height:50px;padding:0 24px;border:0;border-radius:99px;background:var(--gold);color:#2a1d00;font-weight:600;font-size:16px;display:inline-flex;align-items:center;gap:10px;box-shadow:0 0 32px rgb(255 207 110/.35)}
@@ -161,7 +161,7 @@ h1 #count{color:var(--gold);font-style:italic}
 .chips{list-style:none;margin:16px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .chips li{display:inline-flex;align-items:center;gap:6px;padding:6px 14px 6px 10px;border-radius:99px;background:rgb(255 207 110/.1);border:1px solid rgb(255 207 110/.3);color:#ffe7a8;font-weight:500;font-size:15px}
 .chips svg{width:16px;height:16px;color:var(--gold)}
-.trip-note{margin:16px 0 0;font-family:var(--serif);font-style:italic;font-size:19px;line-height:1.5;white-space:pre-line;color:#dfe3fb}
+.trip-note{margin:16px 0 0;font-size:18px;line-height:1.5;white-space:pre-line;color:#dfe3fb}
 .trip-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
 .btn{min-height:46px;display:inline-flex;align-items:center;gap:8px;padding:0 20px;border-radius:99px;border:1px solid var(--line);background:none;color:var(--ink);font-weight:500;text-decoration:none}
 .btn:hover{border-color:rgb(255 255 255/.35)}
