@@ -1,4 +1,4 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=14';
+import { makeGlobe, fitGlobe } from './globe.js?v=15';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
 import { processPhoto } from './photos.js';
 import { makeStore } from './store.js';
@@ -206,6 +206,12 @@ $('#mode').addEventListener('click', e => {
   }
 });
 $('#addBtn').addEventListener('click', () => openEditor());
+// Add buttons on the Trips page switch this tab into edit mode, the same as visiting /add.
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-add]')) return;
+  if (!editMode) { editMode = true; try { sessionStorage.setItem(EDIT_KEY, '1'); } catch (err) {} render(); }
+  openEditor();
+});
 $('#signin').addEventListener('click', () => openSignin());
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 
@@ -346,7 +352,7 @@ function renderTrips() {
   const stat = (v, l) => `<li><b>${v}</b><span>${l}</span></li>`;
   $('#stats').innerHTML = stat(trips.length, trips.length === 1 ? 'trip' : 'trips') + stat(countries, countries === 1 ? 'country' : 'countries')
     + stat(states, states === 1 ? 'US state' : 'US states') + (n ? stat(n, n === 1 ? 'night away' : 'nights away') : '');
-  $('#cards').innerHTML = trips.length ? byDate().map(t => {
+  $('#cards').innerHTML = byDate().map(t => {
     const when = fmtRange(t.from, t.to), sp = spotsOf(t).map(x => x.name).filter(x => x !== t.title);
     const meta = [when, nights(t) ? plural(nights(t), 'night') : '', t.photos.length ? plural(t.photos.length, 'photo') : ''].filter(Boolean);
     return `<a class="card" href="#/trip/${esc(t.id)}">
@@ -358,7 +364,7 @@ function renderTrips() {
         ${sp.length ? `<p class="card-spots">${PIN}${esc(sp.join(' · '))}</p>` : ''}
       </div>
     </a>`;
-  }).join('') : `<p class="hint">No trips yet.${canEdit() ? ' Press Add vacation to start.' : ''}</p>`;
+  }).join('') + `<button class="card add-card" data-add><span class="add-plus" aria-hidden="true">+</span><b>Add a trip</b><span>Somewhere new, or one we forgot</span></button>`;
 }
 
 function renderTrip() {
