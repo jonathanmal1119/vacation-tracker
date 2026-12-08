@@ -1,4 +1,4 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=12';
+import { makeGlobe, fitGlobe } from './globe.js?v=13';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
 import { processPhoto } from './photos.js';
 import { makeStore } from './store.js';
@@ -164,7 +164,7 @@ function fly(t) {
 }
 
 // ---------- side panel
-function render() { renderGlobe(); renderSide(); renderTrips(); renderTrip(); renderChrome(); }
+function render() { renderGlobe(); renderSide(); renderTrips(); renderTrip(); renderStats(); renderChrome(); }
 
 function renderSide() {
   const editing = canEdit();
@@ -382,6 +382,117 @@ function renderTrip() {
     : `<div class="empty-photos"><p><b>No photos yet.</b>${editing ? ' Press Add photos to bring some in.' : ' They\'re on their way.'}</p></div>`;
 }
 
+// ---------- stats page
+const countryOf = t => t.region.endsWith(', USA') ? 'United States' : t.region;
+const stateOf = t => t.region.endsWith(', USA') ? t.region.slice(0, -5) : '';
+const num = n => n.toLocaleString();
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// Columns grow from one baseline; the value sits on the cap; hover shows the detail.
+function columns(data, { unit = '', showZero = false } = {}) {
+  const max = Math.max(1, ...data.map(d => d.value));
+  return `<div class="cols" style="--n:${data.length}">${data.map(d => `
+    <div class="col" data-tip="${esc(d.tip)}" tabindex="0" aria-label="${esc(d.tip)}">
+      <div class="col-plot">${d.value || showZero ? `<span class="col-val">${num(d.value)}${unit}</span>` : ''}<i style="height:${(d.value / max * 100).toFixed(1)}%"></i></div>
+      <span class="col-lbl">${esc(d.label)}</span>
+    </div>`).join('')}</div>`;
+}
+// Horizontal bars, longest first, value at the tip.
+function bars(data) {
+  if (!data.length) return '<p class="hint">None yet.</p>';
+  const max = Math.max(1, ...data.map(d => d.value));
+  return `<ul class="bars">${data.map(d => `
+    <li data-tip="${esc(d.tip)}" tabindex="0" aria-label="${esc(d.tip)}">
+      <span class="bar-lbl">${esc(d.label)}</span>
+      <span class="bar-track"><i style="width:${Math.max(1.5, d.value / max * 100).toFixed(1)}%"></i><b>${num(d.value)}</b></span>
+    </li>`).join('')}</ul>`;
+}
+const meter = (label, have, of) => `<div class="meter" data-tip="${esc(`${have} of ${of} ${label} (${(have / of * 100).toFixed(1)}%)`)}" tabindex="0">
+  <div class="meter-top"><span>${esc(label[0].toUpperCase() + label.slice(1))}</span><span><b>${have}</b> of ${of}</span></div>
+  <div class="meter-track"><i style="width:${Math.max(1, have / of * 100).toFixed(1)}%"></i></div></div>`;
+
+function renderStats() {
+  if (view !== 'stats') return;
+  const all = byDate(), dated = all.filter(t => t.from);
+  const totalNights = trips.reduce((a, t) => a + nights(t), 0);
+  const countries = new Set(trips.map(countryOf)), states = new Set(trips.map(stateOf).filter(Boolean));
+  const spotCount = trips.reduce((a, t) => a + spotsOf(t).length, 0), photoCount = trips.reduce((a, t) => a + t.photos.length, 0);
+  const years = dated.map(t => +t.from.slice(0, 4));
+  $('#statsSub').textContent = years.length ? `Everything from ${Math.min(...years)} to ${Math.max(...years)}, worked out from our trips.` : 'Worked out from our trips.';
+
+  const tile = (v, l) => `<div class="tile"><b>${num(v)}</b><span>${l}</span></div>`;
+  $('#tiles').innerHTML = tile(trips.length, trips.length === 1 ? 'Trip' : 'Trips') + tile(totalNights, 'Nights away')
+    + tile(countries.size, countries.size === 1 ? 'Country' : 'Countries') + tile(states.size, states.size === 1 ? 'US state' : 'US states')
+    + tile(spotCount, 'Places stayed') + tile(photoCount, photoCount === 1 ? 'Photo' : 'Photos');
+
+  $('#coverage').innerHTML = meter('countries', countries.size, 195) + meter('US states', states.size, 50);
+
+  // Records
+  const byLen = dated.filter(t => t.to).sort((a, b) => nights(b) - nights(a));
+  const chrono = [...dated].sort((a, b) => a.from.localeCompare(b.from));
+  const last = chrono[chrono.length - 1], today = new Date(); today.setHours(0, 0, 0, 0);
+  const since = last ? Math.round((today - day(last.to || last.from)) / 864e5) : null;
+  const rec = (k, t, extra) => t ? `<div><dt>${k}</dt><dd><a href="#/trip/${esc(t.id)}">${esc(t.title)}</a><span>${esc(extra)}</span></dd></div>` : '';
+  $('#records').innerHTML = rec('Longest trip', byLen[0], plural(nights(byLen[0] || {}), 'night'))
+    + (byLen.length > 1 ? rec('Shortest trip', byLen[byLen.length - 1], plural(nights(byLen[byLen.length - 1]), 'night')) : '')
+    + rec('First trip', chrono[0], chrono[0] ? fmtRange(chrono[0].from, chrono[0].to) : '')
+    + rec('Latest trip', last, last ? fmtRange(last.from, last.to) : '')
+    + (byLen.length ? `<div><dt>Average trip</dt><dd><b>${(byLen.reduce((a, t) => a + nights(t), 0) / byLen.length).toFixed(1)}</b><span>nights</span></dd></div>` : '')
+    + (since !== null && since >= 0 ? `<div><dt>Since we got back</dt><dd><b>${num(since)}</b><span>${since === 1 ? 'day' : 'days'}</span></dd></div>` : '');
+
+  // Nights by year (every year in the range, so gaps show)
+  const yRange = years.length ? Array.from({ length: Math.max(...years) - Math.min(...years) + 1 }, (_, i) => Math.min(...years) + i) : [];
+  $('#byYear').innerHTML = yRange.length ? columns(yRange.map(y => {
+    const ts = dated.filter(t => +t.from.slice(0, 4) === y), n = ts.reduce((a, t) => a + nights(t), 0);
+    return { label: String(y), value: n, tip: `${y}: ${plural(n, 'night')} away on ${plural(ts.length, 'trip')}` };
+  }), { showZero: true }) : '<p class="hint">Add dates to see this.</p>';
+
+  $('#byMonth').innerHTML = columns(MONTHS.map((m, i) => {
+    const ts = dated.filter(t => +t.from.slice(5, 7) === i + 1);
+    return { label: m, value: ts.length, tip: `${m}: ${ts.length ? ts.map(t => t.title).join(', ') : 'no trips'}` };
+  }));
+
+  const group = (keyOf) => {
+    const m = new Map();
+    for (const t of trips) { const k = keyOf(t); if (!k) continue; const g = m.get(k) || { n: 0, trips: [] }; g.n += nights(t); g.trips.push(t.title); m.set(k, g); }
+    return [...m].map(([k, g]) => ({ label: k, value: g.n, tip: `${k}: ${plural(g.n, 'night')} · ${g.trips.join(', ')}` })).sort((a, b) => b.value - a.value || a.label.localeCompare(b.label));
+  };
+  $('#byCountry').innerHTML = bars(group(countryOf));
+  $('#byState').innerHTML = bars(group(stateOf));
+
+  // Timeline: one row per trip on a shared time axis
+  if (chrono.length) {
+    const start = new Date(day(chrono[0].from).getFullYear(), 0, 1), end = new Date(Math.max(...chrono.map(t => +day(t.to || t.from))));
+    const endY = new Date(end.getFullYear() + 1, 0, 1), span = endY - start, pct = d => ((d - start) / span * 100).toFixed(2);
+    const ticks = []; for (let d = new Date(start); d <= endY; d = new Date(d.getFullYear(), d.getMonth() + 6, 1)) ticks.push(d);
+    $('#timeline').innerHTML = `<div class="tl">${chrono.map(t => {
+      const a = day(t.from), b = day(t.to || t.from), w = Math.max(0.8, (b - a) / span * 100);
+      return `<div class="tl-row"><a class="tl-name" href="#/trip/${esc(t.id)}">${esc(t.title)}</a><div class="tl-track"><i style="left:${pct(a)}%;width:${w.toFixed(2)}%" data-tip="${esc(`${t.title}: ${fmtRange(t.from, t.to)} · ${plural(nights(t), 'night')}`)}" tabindex="0"></i></div></div>`;
+    }).join('')}<div class="tl-row tl-axis"><div></div><div class="tl-track">${ticks.map(d => `<span style="left:${pct(d)}%">${d.getMonth() ? MONTHS[d.getMonth()] : d.getFullYear()}</span>`).join('')}</div></div></div>`;
+  } else $('#timeline').innerHTML = '<p class="hint">Add dates to see this.</p>';
+
+  $('#tripTable').innerHTML = `<thead><tr><th>Trip</th><th>Where</th><th>Dates</th><th class="r">Nights</th><th>Places stayed</th><th class="r">Photos</th></tr></thead><tbody>${all.map(t => `
+    <tr><td><a href="#/trip/${esc(t.id)}">${esc(t.title)}</a></td><td>${esc(t.region.replace(', USA', ', US'))}</td><td>${esc(fmtRange(t.from, t.to) || '—')}</td><td class="r">${nights(t) || '—'}</td><td>${esc(spotsOf(t).map(x => x.name).join(', ') || '—')}</td><td class="r">${t.photos.length}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>Total</td><td>${plural(countries.size, 'country').replace('countrys', 'countries')}</td><td></td><td class="r">${totalNights}</td><td>${spotCount}</td><td class="r">${photoCount}</td></tr></tfoot>`;
+}
+
+// One shared tooltip for every chart mark with a data-tip.
+{
+  const tip = $('#chartTip');
+  const show = el => {
+    tip.textContent = el.dataset.tip; tip.hidden = false;
+    const r = el.getBoundingClientRect(), tw = tip.offsetWidth;
+    tip.style.left = Math.min(innerWidth - tw - 8, Math.max(8, r.left + r.width / 2 - tw / 2)) + 'px';
+    tip.style.top = (r.top - tip.offsetHeight - 8 < 8 ? r.bottom + 8 : r.top - tip.offsetHeight - 8) + 'px';
+  };
+  const host = $('#view-stats');
+  host.addEventListener('pointerover', e => { const el = e.target.closest('[data-tip]'); if (el) show(el); });
+  host.addEventListener('pointerout', e => { if (e.target.closest('[data-tip]') && !e.relatedTarget?.closest?.('[data-tip]')) tip.hidden = true; });
+  host.addEventListener('focusin', e => { const el = e.target.closest('[data-tip]'); if (el) show(el); });
+  host.addEventListener('focusout', () => { tip.hidden = true; });
+  addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
+}
+
 // Hash routes keep this a single page that works on GitHub Pages. Old #trip-<id> links still work.
 function parseRoute() {
   const h = location.hash;
@@ -389,6 +500,7 @@ function parseRoute() {
   if ((m = h.match(/^#\/trip\/([A-Za-z0-9_-]+)$/)) || (m = h.match(/^#trip-([A-Za-z0-9_-]+)$/))) return { view: 'trip', id: m[1] };
   if ((m = h.match(/^#\/map\/([A-Za-z0-9_-]+)$/))) return { view: 'map', id: m[1] };
   if (h === '#/trips') return { view: 'trips' };
+  if (h === '#/stats') return { view: 'stats' };
   return { view: 'map' };
 }
 function go(hash, replace = false) {
@@ -401,7 +513,7 @@ function route() {
   if (lb.open) lb.close();
   view = r.view;
   albumId = r.view === 'trip' ? r.id : null;
-  for (const v of ['map', 'trips', 'trip']) $('#view-' + v).hidden = v !== view;
+  for (const v of ['map', 'trips', 'trip', 'stats']) $('#view-' + v).hidden = v !== view;
   if (view !== 'trip') document.title = "Jon & Tiff's Vacations";
   render();
   if (view === 'map' && r.id && tripById(r.id)) select(r.id);

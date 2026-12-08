@@ -4,6 +4,7 @@ A night-time globe where every place we've been is lit up in daylight, plus a pa
 
 - **Map** (`#/`): the globe and a list of trips. The pin next to a trip turns the globe to it.
 - **Trips** (`#/trips`): a card for each trip, with totals at the top.
+- **Stats** (`#/stats`): totals, how much of the map we've covered, records, nights by year and country, which months we travel, a timeline and a table of every trip. All worked out from the trips themselves.
 - **A trip** (`#/trip/<id>`): its dates, the places we stayed, notes and photos. Until a trip has photos, it shows a little map of the place.
 
 ## Adding and editing trips

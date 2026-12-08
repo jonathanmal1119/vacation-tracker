@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2214%22 fill=%22%230a1538%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23ffcf6e%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/app.css?v=12">
+<link rel="stylesheet" href="css/app.css?v=13">
 </head>
 <body>
 <div class="sky" aria-hidden="true"></div>
@@ -22,6 +22,7 @@
     <nav class="links" aria-label="Pages">
       <a href="#/" data-nav="map">Map</a>
       <a href="#/trips" data-nav="trips">Trips</a>
+      <a href="#/stats" data-nav="stats">Stats</a>
     </nav>
     <div class="head-actions">
       <button class="ghost" id="signin" hidden>Sign in</button>
@@ -85,6 +86,25 @@
     <div class="thumbs" id="thumbs"></div>
   </section>
 
+  <section class="view" id="view-stats" aria-labelledby="statsTitle" hidden>
+    <div class="hero">
+      <p class="eyebrow">By the numbers</p>
+      <h1 id="statsTitle">Our travel stats</h1>
+      <p class="sub" id="statsSub"></p>
+    </div>
+    <div class="tiles" id="tiles"></div>
+    <div class="panels">
+      <section class="panel"><h2>How much of the map</h2><div id="coverage"></div></section>
+      <section class="panel"><h2>Records</h2><dl class="records" id="records"></dl></section>
+      <section class="panel"><h2>Nights away by year</h2><div id="byYear"></div></section>
+      <section class="panel"><h2>When we travel</h2><p class="panel-sub">Trips by the month they started</p><div id="byMonth"></div></section>
+      <section class="panel"><h2>Countries</h2><p class="panel-sub">Nights spent in each</p><div id="byCountry"></div></section>
+      <section class="panel"><h2>US states</h2><p class="panel-sub">Nights spent in each</p><div id="byState"></div></section>
+      <section class="panel wide"><h2>Timeline</h2><div id="timeline"></div></section>
+      <section class="panel wide"><h2>Every trip</h2><div class="table-wrap"><table class="tbl" id="tripTable"></table></div></section>
+    </div>
+  </section>
+
   <footer class="foot"><p class="mode" id="mode"></p></footer>
 </main>
 
@@ -138,10 +158,11 @@
 </dialog>
 
 <div class="toast" id="toast" role="status"></div>
+<div class="chart-tip" id="chartTip" role="tooltip" hidden></div>
 
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
 <script src="config.js"></script>
-<script type="module" src="js/app.js?v=12"></script>
+<script type="module" src="js/app.js?v=13"></script>
 </body>
 </html>
