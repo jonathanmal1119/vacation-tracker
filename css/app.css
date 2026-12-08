@@ -321,6 +321,10 @@ h1{margin:0;font-family:var(--serif);font-size:clamp(34px,4.6vw,54px);font-weigh
 .sp-fill{display:block;background:linear-gradient(90deg,#e0a326 var(--fill,0%),#d9cba6 var(--fill,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
 .sp-star button{position:absolute;top:0;bottom:0;width:50%;padding:0;border:0;background:none;cursor:pointer}
 .sp-star .sp-h{left:0}
+.stars-pick{align-items:center}
+.sp-val{min-width:64px;margin-left:10px;font-size:17px;font-weight:600;color:var(--cink);font-variant-numeric:tabular-nums}
+.sp-val.none{font-size:14px;font-weight:400;color:var(--csoft)}
+.stars-pick.previewing .sp-val{color:#b67d0c}
 .sp-star .sp-f{right:0}
 .sp-star button:focus-visible{outline:2px solid #e0a326;outline-offset:-2px;border-radius:6px}
 .prow select{min-height:46px;padding:0 10px;border:1px solid #d9cba6;border-radius:12px;background:#fff;color:var(--cink);font-size:15px}

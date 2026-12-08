@@ -1,6 +1,6 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=28';
+import { makeGlobe, fitGlobe } from './globe.js?v=29';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
-import { processPhoto, processVideo, isVideo } from './photos.js?v=28';
+import { processPhoto, processVideo, isVideo } from './photos.js?v=29';
 import { makeStore } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -53,14 +53,29 @@ const fmtScore = v => (Math.round(v * 10) / 10).toString();
 const starsHtml = (v, label = '') => v ? `<span class="stars" role="img" aria-label="${esc((label ? label + ': ' : '') + fmtScore(v))} out of 5"><span class="s-bg" aria-hidden="true">★★★★★</span><span class="s-fg" aria-hidden="true" style="width:${v / 5 * 100}%">★★★★★</span></span>` : '';
 // Editable stars in the editor. Each star has two halves: the left half sets x.5, the right half the whole star.
 // Tap the same value again to clear it.
+// Hovering previews the value under the pointer, with the number beside the stars.
+function paintPick(el, v, preview = false) {
+  el.querySelectorAll('.sp-star').forEach((s, n) => { s.style.setProperty('--fill', (v >= n + 1 ? 100 : v >= n + 0.5 ? 50 : 0) + '%'); });
+  const out = el.querySelector('.sp-val');
+  out.textContent = v ? fmtScore(v) : 'Not rated';
+  out.classList.toggle('none', !v); el.classList.toggle('previewing', preview);
+}
 function setPick(el, v) {
   v = okStar(v); el.dataset.value = v;
   if (!el.children.length) el.innerHTML = [1, 2, 3, 4, 5].map(i => `<span class="sp-star"><span class="sp-fill" aria-hidden="true">★</span>`
     + `<button type="button" class="sp-h" data-v="${i - 0.5}" aria-label="${i - 0.5} stars"></button>`
-    + `<button type="button" class="sp-f" data-v="${i}" aria-label="${i} star${i > 1 ? 's' : ''}"></button></span>`).join('');
-  el.querySelectorAll('.sp-star').forEach((s, n) => { s.style.setProperty('--fill', (v >= n + 1 ? 100 : v >= n + 0.5 ? 50 : 0) + '%'); });
+    + `<button type="button" class="sp-f" data-v="${i}" aria-label="${i} star${i > 1 ? 's' : ''}"></button></span>`).join('')
+    + '<span class="sp-val" aria-hidden="true"></span>';
   el.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === v));
+  paintPick(el, v);
 }
+document.addEventListener('pointerover', e => { const b = e.target.closest?.('.stars-pick button'); if (b) paintPick(b.closest('.stars-pick'), +b.dataset.v, true); });
+document.addEventListener('pointerout', e => {
+  const el = e.target.closest?.('.stars-pick'); if (!el || el.contains(e.relatedTarget)) return;
+  paintPick(el, getPick(el));
+});
+document.addEventListener('focusin', e => { const b = e.target.closest?.('.stars-pick button'); if (b) paintPick(b.closest('.stars-pick'), +b.dataset.v, true); });
+document.addEventListener('focusout', e => { const el = e.target.closest?.('.stars-pick'); if (el && !el.contains(e.relatedTarget)) paintPick(el, getPick(el)); });
 const getPick = el => okStar(el?.dataset.value);
 document.addEventListener('click', e => {
   const b = e.target.closest('.stars-pick button'); if (!b) return;
