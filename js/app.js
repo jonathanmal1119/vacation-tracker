@@ -1,6 +1,6 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=20';
+import { makeGlobe, fitGlobe } from './globe.js?v=22';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
-import { processPhoto, processVideo, isVideo } from './photos.js?v=20';
+import { processPhoto, processVideo, isVideo } from './photos.js?v=22';
 import { makeStore } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -37,6 +37,22 @@ const countOf = t => ({ photo: t.photos.filter(p => !isVid(p)).length, video: t.
 const mediaLabel = t => { const c = countOf(t); return [c.photo ? plural(c.photo, 'photo') : '', c.video ? plural(c.video, 'video') : ''].filter(Boolean).join(' · '); };
 const stillOf = p => isVid(p) ? p.poster : p.display;
 const keysOf = p => [p.thumb, p.display, p.original, p.poster].filter(Boolean);
+// Hotels, restaurants and things we did, kept on t.places as { kind, name, where, link, note }.
+const KINDS = {
+  stay: { group: 'Where we stayed', one: 'Stay', icon: '<path d="M3 20V8m0 6h18v6M3 14V11a2 2 0 0 1 2-2h5v5m11 0v-3a3 3 0 0 0-3-3h-8"/><circle cx="6.5" cy="11.5" r="1.5"/>' },
+  eat: { group: 'Where we ate', one: 'Food', icon: '<path d="M6 3v8a2 2 0 0 0 2 2v8M10 3v8a2 2 0 0 1-2 2M8 3v6m9-6c-1.7 0-3 2-3 5s1.3 4 3 4v9"/>' },
+  do: { group: 'What we did', one: 'Activity', icon: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6-5.3-3-5.3 3 1.2-6L3.4 9.3l6-.7z"/>' },
+  other: { group: 'Good to know', one: 'Other', icon: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>' },
+};
+const placesOf = t => Array.isArray(t.places) ? t.places.filter(p => p && p.name) : [];
+// Links open in a new tab; only http(s) addresses are kept, and a bare domain gets https:// added.
+const safeUrl = u => {
+  u = String(u || '').trim();
+  if (!u) return '';
+  try { const x = new URL(/^[a-z][a-z0-9+.-]*:/i.test(u) ? u : 'https://' + u); return /^https?:$/.test(x.protocol) && x.hostname.includes('.') ? x.href : ''; }
+  catch (e) { return ''; }
+};
+const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
 const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const photoOrder = t => { const c = t.photos.find(p => p.id === t.cover); return c ? [c, ...t.photos.filter(p => p !== c)] : t.photos; };
 const regionOf = t => regions.find(f => f.properties.label === t.region);
@@ -69,11 +85,6 @@ function tripArt(t, w = 480, h = 300, labels = true) {
   artCache.set(key, svg);
   return svg;
 }
-// The cover photo if there is one, otherwise the little map.
-const coverOf = (t, w, h, labels) => {
-  const c = photoOrder(t)[0];
-  return c ? `<img src="${esc(store.url(stillOf(c)))}" alt="" loading="lazy" decoding="async">` : tripArt(t, w, h, labels);
-};
 
 let toastTimer;
 function toast(msg) {
@@ -269,6 +280,31 @@ function showChosen() {
 function resetDelete() { delArmed = false; $('#delTrip').textContent = 'Delete trip'; }
 function setBusy(on) { busy = on; $('#saveBtn').disabled = on; }
 
+function addPlaceRow(p = {}) {
+  const row = document.createElement('div');
+  row.className = 'prow';
+  row.innerHTML = `
+    <select class="p-kind" aria-label="Kind">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${(p.kind || 'stay') === k ? ' selected' : ''}>${v.one}</option>`).join('')}</select>
+    <input class="p-name" placeholder="Name, e.g. Hotel Granvia" aria-label="Name" value="${esc(p.name || '')}">
+    <button type="button" class="p-del" aria-label="Remove">×</button>
+    <input class="p-where" placeholder="Town or area" aria-label="Town or area" value="${esc(p.where || '')}">
+    <input class="p-link" placeholder="Website (optional)" aria-label="Website" inputmode="url" value="${esc(p.link || '')}">
+    <textarea class="p-note" rows="2" placeholder="Notes: room, price, what to order…" aria-label="Notes">${esc(p.note || '')}</textarea>`;
+  $('#placeRows').appendChild(row);
+  return row;
+}
+function readPlaceRows() {
+  return [...document.querySelectorAll('#placeRows .prow')].map(r => ({
+    kind: r.querySelector('.p-kind').value,
+    name: r.querySelector('.p-name').value.trim(),
+    where: r.querySelector('.p-where').value.trim(),
+    link: safeUrl(r.querySelector('.p-link').value),
+    note: r.querySelector('.p-note').value.trim(),
+  })).filter(p => p.name);
+}
+$('#addPlaceRow').addEventListener('click', () => addPlaceRow().querySelector('.p-name').focus());
+$('#placeRows').addEventListener('click', e => { const b = e.target.closest('.p-del'); if (b) b.closest('.prow').remove(); });
+
 function openEditor(id = null, place = null) {
   if (!editMode) return;
   if (!store.canEdit()) return openSignin();
@@ -280,6 +316,7 @@ function openEditor(id = null, place = null) {
   $('#delTrip').hidden = !t; resetDelete();
   $('#fTitle').value = t ? t.title : place ? place.title : '';
   $('#fFrom').value = t?.from || ''; $('#fTo').value = t?.to || ''; $('#fNote').value = t?.note || '';
+  $('#placeRows').innerHTML = ''; (t ? placesOf(t) : []).forEach(addPlaceRow);
   showChosen(); ed.showModal();
   (t ? $('#fTitle') : $('#q')).focus();
 }
@@ -324,7 +361,7 @@ $('#editForm').addEventListener('submit', async e => {
   const from = $('#fFrom').value, to = $('#fTo').value;
   if (from && to && to < from) { status.textContent = 'The end date is before the start date.'; return; }
   const id = draft.id || newId(), isNew = !draft.id;
-  const fields = { title: $('#fTitle').value.trim() || place.title, where: place.where || place.region, region: place.region, lat: place.lat, lng: place.lng, pin: !!place.pin, from, to, note: $('#fNote').value.trim() };
+  const fields = { title: $('#fTitle').value.trim() || place.title, where: place.where || place.region, region: place.region, lat: place.lat, lng: place.lng, pin: !!place.pin, from, to, note: $('#fNote').value.trim(), places: readPlaceRows() };
   setBusy(true); status.textContent = 'Saving…';
   try {
     await mutate(list => {
@@ -401,7 +438,7 @@ function renderTrips() {
     const when = fmtRange(t.from, t.to), sp = spotsOf(t).map(x => x.name).filter(x => x !== t.title);
     const meta = [when, nights(t) ? plural(nights(t), 'night') : '', mediaLabel(t)].filter(Boolean);
     return `<a class="card" href="#/trip/${esc(t.id)}">
-      <div class="card-art">${coverOf(t, 480, 300, false)}</div>
+      <div class="card-art">${tripArt(t, 480, 300, false)}</div>
       <div class="card-body">
         <p class="eyebrow">${esc(regionNote(t) || (t.region.endsWith(', USA') ? 'USA' : t.region))}</p>
         <h2>${esc(t.title)}</h2>
@@ -418,13 +455,12 @@ function renderTrip() {
   if (!t) { go('#/trips', true); return; }
   const editing = canEdit(), when = fmtRange(t.from, t.to), n = nights(t);
   document.title = `${t.title} · Jon & Tiff's Vacations`;
-  $('#tripArt').innerHTML = coverOf(t, 640, 440, true);
+  $('#tripArt').innerHTML = tripArt(t, 640, 440, true);
   $('#tripRegion').textContent = regionNote(t) || (t.region.endsWith(', USA') ? 'USA' : t.region);
   $('#tripTitle').textContent = t.title;
   $('#tripWhen').textContent = when ? when + (n ? ` · ${plural(n, 'night')}` : '') : 'Dates not set';
   $('#tripSpots').innerHTML = spotsOf(t).map(sp => `<li>${PIN}${esc(sp.name)}</li>`).join('');
-  $('#tripNote').textContent = t.note || '';
-  $('#tripNote').hidden = !t.note;
+  renderDetails(t, editing);
   $('#tripMap').href = '#/map/' + t.id;
   $('#tripEdit').hidden = $('#albumAdd').hidden = !editing;
   const c = countOf(t), full = c.photo >= LIMITS.photo && c.video >= LIMITS.video;
@@ -546,6 +582,25 @@ function renderStats() {
   host.addEventListener('focusout', () => { tip.hidden = true; });
   addEventListener('scroll', () => { tip.hidden = true; }, { passive: true });
 }
+
+function renderDetails(t, editing) {
+  const places = placesOf(t), desc = (t.note || '').trim();
+  $('#tripDetails').hidden = !desc && !places.length && !editing;
+  $('#detailsEdit').hidden = !editing;
+  $('#tripDesc').innerHTML = desc ? desc.split(/\n\s*\n/).map(para => `<p>${esc(para)}</p>`).join('')
+    : editing ? '<p class="hint">No description yet. Press Edit details to write about the trip and list your hotels.</p>' : '';
+  $('#tripPlaces').innerHTML = Object.entries(KINDS).map(([k, v]) => {
+    const items = places.filter(p => (KINDS[p.kind] ? p.kind : 'other') === k);
+    if (!items.length) return '';
+    return `<div class="pgroup"><h3><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${v.icon}</svg>${v.group}</h3>
+      <ul>${items.map(p => `<li class="pcard">
+        <div class="pcard-top"><b>${esc(p.name)}</b>${p.where ? `<span>${esc(p.where)}</span>` : ''}</div>
+        ${p.note ? `<p>${esc(p.note)}</p>` : ''}
+        ${safeUrl(p.link) ? `<a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener noreferrer">${esc(hostOf(safeUrl(p.link)))} <span aria-hidden="true">↗</span></a>` : ''}
+      </li>`).join('')}</ul></div>`;
+  }).join('');
+}
+$('#detailsEdit').addEventListener('click', () => { openEditor(albumId); $('#fNote').focus(); });
 
 // Hash routes keep this a single page that works on GitHub Pages. Old #trip-<id> links still work.
 function parseRoute() {

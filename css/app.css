@@ -161,7 +161,6 @@ h1{margin:0;font-family:var(--serif);font-size:clamp(34px,4.6vw,54px);font-weigh
 .chips{list-style:none;margin:16px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .chips li{display:inline-flex;align-items:center;gap:6px;padding:6px 14px 6px 10px;border-radius:99px;background:rgb(255 207 110/.1);border:1px solid rgb(255 207 110/.3);color:#ffe7a8;font-weight:500;font-size:15px}
 .chips svg{width:16px;height:16px;color:var(--gold)}
-.trip-note{margin:16px 0 0;font-size:18px;line-height:1.5;white-space:pre-line;color:#dfe3fb}
 .trip-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
 .btn{min-height:46px;display:inline-flex;align-items:center;gap:8px;padding:0 20px;border-radius:99px;border:1px solid var(--line);background:none;color:var(--ink);font-weight:500;text-decoration:none}
 .btn:hover{border-color:rgb(255 255 255/.35)}
@@ -256,3 +255,33 @@ h1{margin:0;font-family:var(--serif);font-size:clamp(34px,4.6vw,54px);font-weigh
 #albumAdd:disabled{opacity:.55;cursor:default}
 .notes{margin:8px 0;padding:12px 16px 12px 32px;border-radius:14px;background:rgb(255 207 110/.08);border:1px solid rgb(255 207 110/.25);color:#f1e6c8;font-size:14px;line-height:1.5}
 .notes li+li{margin-top:4px}
+
+/* about the trip */
+.details{margin-top:28px;padding:24px;border-radius:28px;background:var(--panel);border:1px solid var(--line)}
+.section-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.section-head h2{margin:0;font-size:28px;font-weight:400}
+.desc{margin-top:12px;max-width:72ch}
+.desc p{margin:0 0 12px;font-size:17px;line-height:1.65;color:#dfe3fb;white-space:pre-line}
+.desc .hint{font-size:15px}
+.place-groups{display:grid;gap:22px;margin-top:8px}
+.pgroup h3{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--gold)}
+.pgroup ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px}
+.pcard{padding:14px 16px;border-radius:16px;background:var(--panel2);border:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.pcard-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.pcard-top b{font-size:17px;font-weight:500}
+.pcard-top span{color:var(--soft);font-size:14px}
+.pcard p{margin:0;color:#cfd5f2;font-size:15px;line-height:1.5;white-space:pre-line}
+.pcard a{align-self:flex-start;color:var(--gold);font-size:14px;font-weight:500;text-decoration:none}
+.pcard a:hover{text-decoration:underline;text-underline-offset:3px}
+
+/* editor: hotel & place rows */
+.dlg{overflow:auto}
+.prow-set{border:0;padding:0;margin:10px 0 0;min-width:0}
+.prow-set legend{font-size:14px;font-weight:500;padding:0}
+.minor-note{margin:2px 0 8px;font-size:13px;color:var(--csoft)}
+.prow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:6px;padding:10px;margin-bottom:8px;border:1px solid #e6d9b5;border-radius:14px;background:#fffdf6}
+.prow .p-where,.prow .p-link,.prow .p-note{grid-column:1/-1}
+.prow select{min-height:46px;padding:0 10px;border:1px solid #d9cba6;border-radius:12px;background:#fff;color:var(--cink);font-size:15px}
+.dlg .prow input,.dlg .prow textarea{min-height:42px;font-size:15px}
+.p-del{width:42px;height:42px;border:0;border-radius:50%;background:#f0e4c4;color:var(--cink);font-size:22px;line-height:1}
+.add-row{align-self:flex-start;min-height:42px}

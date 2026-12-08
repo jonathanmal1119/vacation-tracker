@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2214%22 fill=%22%230a1538%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23ffcf6e%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/app.css?v=20">
+<link rel="stylesheet" href="css/app.css?v=22">
 </head>
 <body>
 <div class="sky" aria-hidden="true"></div>
@@ -75,7 +75,6 @@
         <h1 id="tripTitle"></h1>
         <p class="trip-when" id="tripWhen"></p>
         <ul class="chips" id="tripSpots"></ul>
-        <p class="trip-note" id="tripNote"></p>
         <div class="trip-actions">
           <a class="btn solid" id="tripMap" href="#/"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Show on map</a>
           <button class="btn" id="tripEdit" hidden>Edit trip</button>
@@ -84,6 +83,12 @@
       </div>
     </div>
     <input type="file" id="albumFiles" accept="image/*,video/*,.heic,.heif,.mov,.mp4" multiple hidden>
+    <section class="details" id="tripDetails" aria-labelledby="detailsTitle">
+      <div class="section-head"><h2 id="detailsTitle">About the trip</h2><button class="btn" id="detailsEdit" hidden>Edit details</button></div>
+      <div class="desc" id="tripDesc"></div>
+      <div class="place-groups" id="tripPlaces"></div>
+    </section>
+
     <div class="photos-head"><h2>Photos</h2><span id="photoCount"></span></div>
     <p class="status" id="albumStatus" role="status"></p>
     <div class="thumbs" id="thumbs"></div>
@@ -140,8 +145,14 @@
       <div><label for="fFrom">From</label><input type="date" id="fFrom"></div>
       <div><label for="fTo">To</label><input type="date" id="fTo"></div>
     </div>
-    <label for="fNote">A few words</label>
-    <textarea id="fNote" rows="3" placeholder="Best moment, favourite meal…"></textarea>
+    <label for="fNote">Description</label>
+    <textarea id="fNote" rows="5" placeholder="What we did, best moments, what we'd do again…"></textarea>
+    <fieldset class="prow-set">
+      <legend>Hotels &amp; places</legend>
+      <p class="minor-note">Where you stayed, ate and what you did. Only a name is needed.</p>
+      <div id="placeRows"></div>
+      <button type="button" class="find add-row" id="addPlaceRow">+ Add a hotel or place</button>
+    </fieldset>
     <label class="drop" for="fPhotos"><strong>Add photos &amp; videos</strong><span>Up to 10 photos and 2 videos (1 minute each, 1080p). Dates fill in from the photos if you leave them blank.</span>
       <input type="file" id="fPhotos" accept="image/*,video/*,.heic,.heif,.mov,.mp4" multiple></label>
     <p class="status" id="editStatus" role="status"></p>
@@ -165,7 +176,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
-<script src="config.js?v=20"></script>
-<script type="module" src="js/app.js?v=20"></script>
+<script src="config.js?v=22"></script>
+<script type="module" src="js/app.js?v=22"></script>
 </body>
 </html>
