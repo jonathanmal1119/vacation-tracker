@@ -107,12 +107,17 @@ class FlatGlobe {
       const lng = this.v('labelLng', d), lat = this.v('labelLat', d);
       if (!seen(lng, lat)) continue;
       const [x, y] = p([lng, lat]);
-      ctx.fillStyle = this.v('labelColor', d, '#fff'); ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill();
-      ctx.font = '500 13px system-ui, sans-serif';
+      // A dark ring and outline keep the dot and name readable on the green of places we've been.
+      const col = this.v('labelColor', d, '#fff'), halo = 'rgba(6,10,26,.92)';
+      ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fillStyle = col; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = halo; ctx.stroke();
+      ctx.font = '600 14px Outfit, system-ui, sans-serif';
       const side = d.side || 'right', txt = this.v('labelText', d, '');
+      const tx = side === 'right' ? x + 8 : x, ty = side === 'top' ? y - 9 : side === 'bottom' ? y + 19 : y - 7;
       ctx.textAlign = side === 'right' ? 'left' : 'center';
-      ctx.fillText(txt, side === 'right' ? x + 6 : x, side === 'top' ? y - 7 : side === 'bottom' ? y + 16 : y - 6);
-      ctx.textAlign = 'left';
+      ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = halo; ctx.strokeText(txt, tx, ty);
+      ctx.fillStyle = col; ctx.fillText(txt, tx, ty);
+      ctx.textAlign = 'left'; ctx.lineWidth = 1;
     }
   }
   hit(x, y) {

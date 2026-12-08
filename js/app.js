@@ -1,4 +1,4 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=8';
+import { makeGlobe, fitGlobe } from './globe.js?v=9';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
 import { processPhoto } from './photos.js';
 import { makeStore } from './store.js';
