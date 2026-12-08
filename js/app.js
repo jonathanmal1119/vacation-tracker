@@ -1,6 +1,6 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=29';
+import { makeGlobe, fitGlobe } from './globe.js?v=30';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
-import { processPhoto, processVideo, isVideo } from './photos.js?v=29';
+import { processPhoto, processVideo, isVideo } from './photos.js?v=30';
 import { makeStore } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -327,35 +327,40 @@ function showChosen() {
 function resetDelete() { delArmed = false; $('#delTrip').textContent = 'Delete trip'; }
 function setBusy(on) { busy = on; $('#saveBtn').disabled = on; }
 
-function addPlaceRow(p = {}) {
+// Editor rows: hotels & places (kind, name, town, notes, and a rating for hotels) and activities
+// (name, town, notes). Older entries may carry a website link; it's kept as it was.
+const ROW_KINDS = ['stay', 'eat', 'other'];
+function addPlaceRow(p = {}, act = false) {
   const row = document.createElement('div');
-  row.className = 'prow';
-  row.innerHTML = `
-    <select class="p-kind" aria-label="Kind">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}"${(p.kind || 'stay') === k ? ' selected' : ''}>${v.one}</option>`).join('')}</select>
-    <input class="p-name" placeholder="Name, e.g. Hotel Granvia" aria-label="Name" value="${esc(p.name || '')}">
-    <button type="button" class="p-del" aria-label="Remove">×</button>
-    <input class="p-where" placeholder="Town or area" aria-label="Town or area" value="${esc(p.where || '')}">
-    <input class="p-link" placeholder="Website (optional)" aria-label="Website" inputmode="url" value="${esc(p.link || '')}">
-    <textarea class="p-note" rows="2" placeholder="Notes: room, price, what to order…" aria-label="Notes">${esc(p.note || '')}</textarea>
-    <div class="p-rate"><span>Hotel rating</span><div class="stars-pick" role="group" aria-label="Hotel rating"></div></div>`;
-  setPick(row.querySelector('.p-rate .stars-pick'), p.rating);
-  row.querySelector('.p-rate').hidden = (p.kind || 'stay') !== 'stay';
-  $('#placeRows').appendChild(row);
+  row.className = 'prow' + (act ? ' act' : '');
+  const kind = act ? 'do' : ROW_KINDS.includes(p.kind) ? p.kind : 'stay';
+  row.innerHTML = (act ? '' : `<select class="p-kind" aria-label="Kind">${ROW_KINDS.map(k => `<option value="${k}"${kind === k ? ' selected' : ''}>${KINDS[k].one}</option>`).join('')}</select>`)
+    + `<input class="p-name" placeholder="${act ? 'e.g. Duck boat tour' : 'Name, e.g. AKA Back Bay'}" aria-label="${act ? 'Activity' : 'Name'}" value="${esc(p.name || '')}">`
+    + `<button type="button" class="p-del" aria-label="Remove">×</button>`
+    + `<input class="p-where" placeholder="Town or area" aria-label="Town or area" value="${esc(p.where || '')}">`
+    + `<textarea class="p-note" rows="2" placeholder="${act ? 'Notes: tips, what it cost, would we go again…' : 'Notes: room, price, what to order…'}" aria-label="Notes">${esc(p.note || '')}</textarea>`
+    + (act ? '' : `<div class="p-rate"><span>Hotel rating</span><div class="stars-pick" role="group" aria-label="Hotel rating"></div></div>`);
+  row._extra = { link: p.link || '' };
+  if (!act) { setPick(row.querySelector('.p-rate .stars-pick'), p.rating); row.querySelector('.p-rate').hidden = kind !== 'stay'; }
+  $(act ? '#actRows' : '#placeRows').appendChild(row);
   return row;
 }
 function readPlaceRows() {
-  return [...document.querySelectorAll('#placeRows .prow')].map(r => ({
-    kind: r.querySelector('.p-kind').value,
-    name: r.querySelector('.p-name').value.trim(),
-    where: r.querySelector('.p-where').value.trim(),
-    link: safeUrl(r.querySelector('.p-link').value),
-    note: r.querySelector('.p-note').value.trim(),
-    rating: r.querySelector('.p-kind').value === 'stay' ? getPick(r.querySelector('.p-rate .stars-pick')) : 0,
-  })).filter(p => p.name);
+  return [...document.querySelectorAll('#placeRows .prow, #actRows .prow')].map(r => {
+    const kind = r.querySelector('.p-kind')?.value || 'do';
+    return { kind, name: r.querySelector('.p-name').value.trim(), ...r._extra,
+      where: r.querySelector('.p-where').value.trim(), note: r.querySelector('.p-note').value.trim(),
+      rating: kind === 'stay' ? getPick(r.querySelector('.p-rate .stars-pick')) : 0 };
+  }).filter(p => p.name);
 }
 $('#addPlaceRow').addEventListener('click', () => addPlaceRow().querySelector('.p-name').focus());
+$('#addActRow').addEventListener('click', () => addPlaceRow({}, true).querySelector('.p-name').focus());
 $('#placeRows').addEventListener('change', e => { if (e.target.matches('.p-kind')) e.target.closest('.prow').querySelector('.p-rate').hidden = e.target.value !== 'stay'; });
-$('#placeRows').addEventListener('click', e => { const b = e.target.closest('.p-del'); if (b) b.closest('.prow').remove(); });
+for (const id of ['#placeRows', '#actRows']) $(id).addEventListener('click', e => { const b = e.target.closest('.p-del'); if (b) b.closest('.prow').remove(); });
+// Enter in a name box adds the next row instead of submitting the whole form.
+for (const [id, act] of [['#placeRows', false], ['#actRows', true]]) $(id).addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.matches('.p-name')) { e.preventDefault(); addPlaceRow(act ? {} : { kind: e.target.closest('.prow').querySelector('.p-kind').value }, act).querySelector('.p-name').focus(); }
+});
 
 function openEditor(id = null, place = null) {
   if (!canEdit()) return;
@@ -367,7 +372,8 @@ function openEditor(id = null, place = null) {
   $('#delTrip').hidden = !t; resetDelete();
   $('#fTitle').value = t ? t.title : place ? place.title : '';
   $('#fFrom').value = t?.from || ''; $('#fTo').value = t?.to || ''; $('#fNote').value = t?.note || '';
-  $('#placeRows').innerHTML = ''; (t ? placesOf(t) : []).forEach(addPlaceRow);
+  $('#placeRows').innerHTML = ''; $('#actRows').innerHTML = '';
+  for (const p of t ? placesOf(t) : []) addPlaceRow(p, p.kind === 'do');
   setPick($('#rJon'), t?.rating?.jon); setPick($('#rTiff'), t?.rating?.tiff);
   showChosen(); ed.showModal();
   (t ? $('#fTitle') : $('#q')).focus();

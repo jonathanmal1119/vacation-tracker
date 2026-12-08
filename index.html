@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%2214%22 fill=%22%230a1538%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22%23ffcf6e%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap">
-<link rel="stylesheet" href="css/app.css?v=29">
+<link rel="stylesheet" href="css/app.css?v=30">
 </head>
 <body>
 <div class="sky" aria-hidden="true"></div>
@@ -151,9 +151,15 @@
     <textarea id="fNote" rows="5" placeholder="What we did, best moments, what we'd do again…"></textarea>
     <fieldset class="prow-set">
       <legend>Hotels &amp; places</legend>
-      <p class="minor-note">Where you stayed, ate and what you did. Only a name is needed.</p>
+      <p class="minor-note">Where we stayed and ate. Only a name is needed.</p>
       <div id="placeRows"></div>
       <button type="button" class="find add-row" id="addPlaceRow">+ Add a hotel or place</button>
+    </fieldset>
+    <fieldset class="prow-set">
+      <legend>Activities</legend>
+      <p class="minor-note">Things we did.</p>
+      <div id="actRows"></div>
+      <button type="button" class="find add-row" id="addActRow">+ Add an activity</button>
     </fieldset>
     <label class="drop" for="fPhotos"><strong>Add photos &amp; videos</strong><span>Up to 10 photos and 2 videos (1 minute each, 1080p). Dates fill in from the photos if you leave them blank.</span>
       <input type="file" id="fPhotos" accept="image/*,video/*,.heic,.heif,.mov,.mp4" multiple></label>
@@ -178,7 +184,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
-<script src="config.js?v=29"></script>
-<script type="module" src="js/app.js?v=29"></script>
+<script src="config.js?v=30"></script>
+<script type="module" src="js/app.js?v=30"></script>
 </body>
 </html>
