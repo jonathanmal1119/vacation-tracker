@@ -24,7 +24,7 @@ const KEYS = ['backgroundColor', 'atmosphereColor', 'atmosphereAltitude', 'showG
   'polygonCapColor', 'polygonSideColor', 'polygonStrokeColor', 'polygonAltitude', 'polygonLabel', 'onPolygonClick', 'onPolygonHover', 'polygonsTransitionDuration',
   'hexPolygonResolution', 'hexPolygonMargin', 'hexPolygonUseDots', 'hexPolygonColor', 'hexPolygonAltitude', 'hexPolygonLabel', 'onHexPolygonClick',
   'ringLat', 'ringLng', 'ringColor', 'ringMaxRadius', 'ringPropagationSpeed', 'ringRepeatPeriod',
-  'labelLat', 'labelLng', 'onLabelClick', 'labelText', 'labelSize', 'labelDotRadius', 'labelColor', 'labelAltitude', 'labelResolution',
+  'labelLat', 'labelLng', 'onLabelClick', 'labelText', 'labelSize', 'labelDotRadius', 'labelColor', 'labelAltitude', 'labelResolution', 'onZoom',
   'arcStartLat', 'arcStartLng', 'arcEndLat', 'arcEndLng', 'arcColor', 'arcStroke', 'arcDashLength', 'arcDashGap', 'arcDashAnimateTime'];
 const DATA = { polygonsData: 'polys', hexPolygonsData: 'hexes', ringsData: 'rings', labelsData: 'labels', arcsData: 'arcs' };
 const swatch = v => ({ v, set(c) { this.v = c; } });
@@ -33,7 +33,7 @@ class FlatGlobe {
   constructor(el) {
     this.el = el; this.a = {}; this.W = el.clientWidth || 300; this.H = el.clientHeight || 300;
     this.polys = []; this.hexes = []; this.rings = []; this.labels = []; this.arcs = [];
-    this.rot = [60, -25]; this.ctrl = { autoRotate: false, autoRotateSpeed: 0.5 };
+    this.rot = [60, -25]; this.alt = 2.5; this.ctrl = { autoRotate: false, autoRotateSpeed: 0.5 };
     this.mat = { color: swatch('#1b3a5c'), emissive: swatch('#000'), shininess: 0 };
     this.cv = document.createElement('canvas');
     this.cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab';
@@ -59,15 +59,31 @@ class FlatGlobe {
   globeMaterial() { return this.mat; }
   controls() { return this.ctrl; }
   pointOfView(p, ms = 0) {
-    if (!p) return { lng: -this.rot[0], lat: -this.rot[1] };
+    if (!p) return { lng: -this.rot[0], lat: -this.rot[1], altitude: this.alt };
     let dl = (-p.lng - this.rot[0]) % 360; if (dl > 180) dl -= 360; if (dl < -180) dl += 360;
-    this.anim = { from: [...this.rot], to: [this.rot[0] + dl, -p.lat], t0: performance.now(), ms: Math.max(ms, 1) };
+    const alt = Number.isFinite(p.altitude) ? p.altitude : this.alt;
+    this.anim = { from: [...this.rot, this.alt], to: [this.rot[0] + dl, -p.lat, alt], t0: performance.now(), ms: Math.max(ms, 1) };
     return this;
+  }
+  // Globe radius in pixels for a camera altitude, matching globe.gl's 50° perspective camera:
+  // the same stretch of ground spans the view's height as it would in 3D.
+  radius() {
+    const half = this.H / 2, fov = 25 * Math.PI / 180, d = 1 + this.alt;
+    if (d * Math.sin(fov) >= 1) return half * Math.tan(Math.asin(1 / d)) / Math.tan(fov);
+    const seen = Math.asin(d * Math.sin(fov)) - fov;
+    return half / Math.sin(seen);
+  }
+  setAlt(a) {
+    a = Math.max(0.1, Math.min(4, a));
+    if (a === this.alt) return;
+    this.alt = a;
+    if (this.a.onZoom) this.a.onZoom(this.pointOfView());
   }
   step() {
     if (this.anim) {
       const { from, to, t0, ms } = this.anim, k = Math.min(1, (performance.now() - t0) / ms), e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
       this.rot = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e];
+      this.setAlt(from[2] + (to[2] - from[2]) * e);
       if (k === 1) this.anim = null;
     } else if (this.ctrl.autoRotate && !this.drag) this.rot[0] += this.ctrl.autoRotateSpeed * 0.15;
   }
@@ -75,7 +91,7 @@ class FlatGlobe {
     const { ctx, W, H } = this, dpr = devicePixelRatio || 1;
     if (this.cv.width !== Math.round(W * dpr) || this.cv.height !== Math.round(H * dpr)) { this.cv.width = Math.round(W * dpr); this.cv.height = Math.round(H * dpr); }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-    const r = Math.min(W, H) * 0.42, cx = W / 2, cy = H / 2;
+    const r = this.radius(), cx = W / 2, cy = H / 2;
     const p = this.proj = d3.geoOrthographic().scale(r).translate([cx, cy]).rotate(this.rot).clipAngle(90);
     const path = d3.geoPath(p, ctx);
     const glow = ctx.createRadialGradient(cx, cy, r * 0.96, cx, cy, r * 1.2);
@@ -127,11 +143,12 @@ class FlatGlobe {
       if (this.polys.includes(f) && this.a.onPolygonClick) this.a.onPolygonClick(f);
       else if (this.a.onHexPolygonClick) this.a.onHexPolygonClick(f);
     });
+    this.cv.addEventListener('wheel', e => { e.preventDefault(); this.anim = null; this.setAlt(this.alt * Math.exp(e.deltaY * 0.0015)); }, { passive: false });
     this.cv.addEventListener('pointerleave', () => { this.tip.style.display = 'none'; if (hovered && this.a.onPolygonHover) this.a.onPolygonHover(null); hovered = null; });
     this.cv.addEventListener('pointermove', e => {
       const [x, y] = pos(e);
       if (this.drag && last) {
-        const s = 70 / (Math.min(this.W, this.H) * 0.42);
+        const s = 57.3 / this.radius();
         moved += Math.abs(x - last[0]) + Math.abs(y - last[1]);
         this.rot = [this.rot[0] + (x - last[0]) * s * 1.2, Math.max(-80, Math.min(80, this.rot[1] - (y - last[1]) * s * 1.2))];
         last = [x, y]; return;
