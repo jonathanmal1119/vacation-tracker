@@ -1,6 +1,6 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=30';
+import { makeGlobe, fitGlobe } from './globe.js?v=31';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
-import { processPhoto, processVideo, isVideo } from './photos.js?v=30';
+import { processPhoto, processVideo, isVideo } from './photos.js?v=31';
 import { makeStore } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -47,7 +47,12 @@ const BED = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke=
 
 // ---------- ratings: ½–5 stars in half steps. A trip has one from Jon and one from Tiff; overall is their average.
 const okStar = v => { v = Math.round(Number(v) * 2) / 2; return v >= 0.5 && v <= 5 ? v : 0; };
-const tripScore = t => { const r = [okStar(t.rating?.jon), okStar(t.rating?.tiff)].filter(Boolean); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0; };
+// A rating is { jon, tiff }; the score is the average of whoever rated. (An early hotel rating was a single number.)
+const pairOf = r => typeof r === 'number' ? { jon: okStar(r), tiff: okStar(r) } : { jon: okStar(r?.jon), tiff: okStar(r?.tiff) };
+const pairScore = r => { const p = pairOf(r), v = [p.jon, p.tiff].filter(Boolean); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
+const tripScore = t => pairScore(t.rating);
+// Small "Jon ★★★★ · Tiff ★★★★½" line under a rating.
+const whoHtml = r => { const p = pairOf(r); return [['Jon', p.jon], ['Tiff', p.tiff]].filter(x => x[1]).map(([n, v]) => `${n} ${starsHtml(v, n)}`).join('<i aria-hidden="true">·</i>'); };
 const fmtScore = v => (Math.round(v * 10) / 10).toString();
 // Read-only stars that can show halves (an average of 4 and 5 is 4.5).
 const starsHtml = (v, label = '') => v ? `<span class="stars" role="img" aria-label="${esc((label ? label + ': ' : '') + fmtScore(v))} out of 5"><span class="s-bg" aria-hidden="true">★★★★★</span><span class="s-fg" aria-hidden="true" style="width:${v / 5 * 100}%">★★★★★</span></span>` : '';
@@ -339,9 +344,10 @@ function addPlaceRow(p = {}, act = false) {
     + `<button type="button" class="p-del" aria-label="Remove">×</button>`
     + `<input class="p-where" placeholder="Town or area" aria-label="Town or area" value="${esc(p.where || '')}">`
     + `<textarea class="p-note" rows="2" placeholder="${act ? 'Notes: tips, what it cost, would we go again…' : 'Notes: room, price, what to order…'}" aria-label="Notes">${esc(p.note || '')}</textarea>`
-    + (act ? '' : `<div class="p-rate"><span>Hotel rating</span><div class="stars-pick" role="group" aria-label="Hotel rating"></div></div>`);
+    + `<div class="p-rate"><div class="rate-row"><span>Jon</span><div class="stars-pick p-jon" role="group" aria-label="Jon's rating"></div></div>`
+    + `<div class="rate-row"><span>Tiff</span><div class="stars-pick p-tiff" role="group" aria-label="Tiff's rating"></div></div></div>`;
   row._extra = { link: p.link || '' };
-  if (!act) { setPick(row.querySelector('.p-rate .stars-pick'), p.rating); row.querySelector('.p-rate').hidden = kind !== 'stay'; }
+  const pr = pairOf(p.rating); setPick(row.querySelector('.p-jon'), pr.jon); setPick(row.querySelector('.p-tiff'), pr.tiff);
   $(act ? '#actRows' : '#placeRows').appendChild(row);
   return row;
 }
@@ -350,12 +356,11 @@ function readPlaceRows() {
     const kind = r.querySelector('.p-kind')?.value || 'do';
     return { kind, name: r.querySelector('.p-name').value.trim(), ...r._extra,
       where: r.querySelector('.p-where').value.trim(), note: r.querySelector('.p-note').value.trim(),
-      rating: kind === 'stay' ? getPick(r.querySelector('.p-rate .stars-pick')) : 0 };
+      rating: { jon: getPick(r.querySelector('.p-jon')), tiff: getPick(r.querySelector('.p-tiff')) } };
   }).filter(p => p.name);
 }
 $('#addPlaceRow').addEventListener('click', () => addPlaceRow().querySelector('.p-name').focus());
 $('#addActRow').addEventListener('click', () => addPlaceRow({}, true).querySelector('.p-name').focus());
-$('#placeRows').addEventListener('change', e => { if (e.target.matches('.p-kind')) e.target.closest('.prow').querySelector('.p-rate').hidden = e.target.value !== 'stay'; });
 for (const id of ['#placeRows', '#actRows']) $(id).addEventListener('click', e => { const b = e.target.closest('.p-del'); if (b) b.closest('.prow').remove(); });
 // Enter in a name box adds the next row instead of submitting the whole form.
 for (const [id, act] of [['#placeRows', false], ['#actRows', true]]) $(id).addEventListener('keydown', e => {
@@ -538,10 +543,10 @@ function renderTrip() {
   $('#tripRegion').textContent = regionNote(t) || (t.region.endsWith(', USA') ? 'USA' : t.region);
   $('#tripTitle').textContent = t.title;
   $('#tripWhen').textContent = when ? when + (n ? ` · ${plural(n, 'night')}` : '') : 'Dates not set';
-  const sc = tripScore(t), who = [['Jon', okStar(t.rating?.jon)], ['Tiff', okStar(t.rating?.tiff)]].filter(x => x[1]);
+  const sc = tripScore(t);
   $('#tripRating').hidden = !sc;
   $('#tripRating').innerHTML = sc ? `<span class="overall">${starsHtml(sc, 'Overall')}<b>${fmtScore(sc)}</b></span>`
-    + `<span class="who">${who.map(([n, v]) => `${n} ${starsHtml(v, n)}`).join('<i aria-hidden="true">·</i>')}</span>` : '';
+    + `<span class="who">${whoHtml(t.rating)}</span>` : '';
   $('#tripSpots').innerHTML = spotsOf(t).map(sp => `<li>${PIN}${esc(sp.name)}</li>`).join('');
   renderDetails(t, editing);
   $('#tripMap').href = '#/map/' + t.id;
@@ -677,7 +682,8 @@ function renderDetails(t, editing) {
     if (!items.length) return '';
     return `<div class="pgroup"><h3><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${v.icon}</svg>${v.group}</h3>
       <ul>${items.map(p => `<li class="pcard">
-        <div class="pcard-top"><b>${esc(p.name)}</b>${p.where ? `<span>${esc(p.where)}</span>` : ''}${k === 'stay' && okStar(p.rating) ? starsHtml(okStar(p.rating), 'Hotel rating') : ''}</div>
+        <div class="pcard-top"><b>${esc(p.name)}</b>${p.where ? `<span>${esc(p.where)}</span>` : ''}</div>
+        ${pairScore(p.rating) ? `<div class="pcard-rate"><span class="avg">${starsHtml(pairScore(p.rating), 'Our rating')}<b>${fmtScore(pairScore(p.rating))}</b></span><span class="who">${whoHtml(p.rating)}</span></div>` : ''}
         ${p.note ? `<p>${esc(p.note)}</p>` : ''}
         ${safeUrl(p.link) ? `<a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener noreferrer">${esc(hostOf(safeUrl(p.link)))} <span aria-hidden="true">↗</span></a>` : ''}
       </li>`).join('')}</ul></div>`;

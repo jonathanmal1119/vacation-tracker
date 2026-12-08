@@ -293,7 +293,6 @@ h1{margin:0;font-family:var(--serif);font-size:clamp(34px,4.6vw,54px);font-weigh
 .card-hotel{display:flex;align-items:center;gap:7px;margin:8px 0 0;color:#cfd5f2;font-size:15px}
 .card-hotel svg{flex:none;color:var(--gold)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.pcard-top .stars{font-size:15px;margin-left:auto}
 .pcard{padding:14px 16px;border-radius:16px;background:var(--panel2);border:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
 .pcard-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
 .pcard-top b{font-size:17px;font-weight:500}
@@ -312,11 +311,20 @@ h1{margin:0;font-family:var(--serif);font-size:clamp(34px,4.6vw,54px);font-weigh
 .prow.act{grid-template-columns:minmax(0,1fr) auto}
 .rate-set{border:0;padding:0;margin:10px 0 0;min-width:0}
 .rate-set legend{font-size:14px;font-weight:500;padding:0}
-.rate-row,.p-rate{display:flex;align-items:center;gap:12px}
+.rate-row{display:flex;align-items:center;gap:12px}
+.p-rate{display:flex;flex-wrap:wrap;gap:0 24px}
+.p-rate .rate-row{margin-top:0}
+.p-rate .rate-row>span{min-width:34px;font-size:14px;color:var(--csoft)}
+.p-rate .sp-star{width:32px;height:36px;font-size:25px;line-height:36px}
+.p-rate .sp-val{min-width:52px;font-size:15px}
+.pcard-rate{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px}
+.pcard-rate .avg{display:inline-flex;align-items:center;gap:6px}
+.pcard-rate .avg b{font-size:15px;font-weight:600}
+.pcard-rate .who{display:inline-flex;flex-wrap:wrap;align-items:center;gap:5px;color:var(--soft);font-size:13px}
+.pcard-rate .who .stars{font-size:12px;letter-spacing:1px}
+.pcard-rate .who i{font-style:normal;margin:0 3px;opacity:.6}
 .rate-row{margin-top:6px}
 .rate-row>span{min-width:44px;font-weight:500}
-.p-rate>span{font-size:14px;color:var(--csoft)}
-.p-rate[hidden]{display:none}
 .stars-pick{display:inline-flex}
 .sp-star{position:relative;display:inline-block;width:40px;height:40px;font-size:30px;line-height:40px;text-align:center}
 .sp-fill{display:block;background:linear-gradient(90deg,#e0a326 var(--fill,0%),#d9cba6 var(--fill,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
