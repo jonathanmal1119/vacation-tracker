@@ -24,7 +24,6 @@ const fmtDay = (s, year = true) => day(s).toLocaleDateString(undefined, { month:
 const fmtRange = (a, b) => !a ? '' : (!b || b === a) ? fmtDay(a) : fmtDay(a, a.slice(0, 4) !== b.slice(0, 4)) + ' – ' + fmtDay(b);
 const byDate = () => trips.map((t, i) => ({ t, i })).sort((x, y) => (y.t.from || '').localeCompare(x.t.from || '') || x.i - y.i).map(o => o.t);
 const tripById = id => trips.find(t => t.id === id);
-const photoOrder = t => { const c = t.photos.find(p => p.id === t.cover); return c ? [c, ...t.photos.filter(p => p !== c)] : t.photos; };
 const regionNote = t => t.region && !t.region.startsWith(t.title) ? t.region : '';
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
@@ -129,23 +128,14 @@ function renderSide() {
     : store.mode === 'local' ? 'Edit mode. Saving to this browser only until photo storage is connected.' + leave
     : store.canEdit() ? 'Edit mode, signed in on this device. <button id="signout">Sign out</button>' + leave
     : 'Edit mode. Sign in to make changes.' + leave;
-  $('#list').innerHTML = trips.length ? byDate().map(t => `<li><button data-id="${esc(t.id)}" aria-pressed="${t.id === selId}"><span class="sun"></span><span>${esc(t.title)}</span><span class="dt">${esc(t.from ? fmtDay(t.from) : '')}</span></button></li>`).join('') : '<li class="empty">No trips yet.</li>';
-  renderCard();
-}
-
-function renderCard() {
-  const t = tripById(selId), el = $('#card'), editing = canEdit();
-  if (!t) { el.innerHTML = '<h2>No trips yet</h2><p class="when">Press Add vacation to bring the sun up over your first place.</p>'; return; }
-  const ps = photoOrder(t).slice(0, 3);
-  const pics = ps.length
-    ? `<button class="photos n${ps.length}" data-act="album" aria-label="Open the ${esc(t.title)} album">${ps.map(p => `<img src="${esc(store.url(p.display))}" alt="">`).join('')}</button>`
-    : editing ? `<button class="photos empty" data-act="addphotos"><strong>Add photos</strong><span>Bring in your favourites from ${esc(t.title)}</span></button>`
-    : '<div class="photos empty"><span>No photos yet</span></div>';
-  const when = fmtRange(t.from, t.to);
-  el.innerHTML = `${pics}<p class="k">${esc(regionNote(t) || 'In daylight')}</p><h2>${esc(t.title)}</h2>
-    <p class="when">${when ? esc(when) : editing ? '<button class="link" data-act="edit">Add the dates</button>' : 'Dates not set'}</p>
-    ${t.note ? `<p class="note">${esc(t.note)}</p>` : ''}
-    <div class="card-actions"><button class="solid" data-act="album">Open album${t.photos.length ? ' · ' + plural(t.photos.length, 'photo') : ''}</button>${editing ? '<button class="plain" data-act="edit">Edit trip</button>' : ''}</div>`;
+  $('#list').innerHTML = trips.length ? byDate().map(t => {
+    const id = esc(t.id), when = fmtRange(t.from, t.to), name = esc(t.title);
+    return `<li class="${t.id === selId ? 'on' : ''}">
+      <button class="open" data-act="album" data-id="${id}" aria-label="Open the ${name} album"><span class="nm">${name}</span><span class="dt">${esc(when || 'Dates not set')}${t.photos.length ? ' · ' + plural(t.photos.length, 'photo') : ''}</span></button>
+      ${editing ? `<button class="ico" data-act="edit" data-id="${id}" aria-label="Edit ${name}" title="Edit"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>` : ''}
+      <button class="ico pin" data-act="fly" data-id="${id}" aria-label="Show ${name} on the globe" title="Show on globe"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></button>
+    </li>`;
+  }).join('') : '<li class="empty">No trips yet.</li>';
 }
 
 function select(id, doFly = true) {
@@ -154,12 +144,13 @@ function select(id, doFly = true) {
   if (t && doFly) fly(t);
 }
 
-$('#list').addEventListener('click', e => { const b = e.target.closest('button[data-id]'); if (b) select(b.dataset.id); });
-$('#card').addEventListener('click', e => {
-  const act = e.target.closest('[data-act]')?.dataset.act;
-  if (act === 'album') openAlbum(selId);
-  if (act === 'edit') openEditor(selId);
-  if (act === 'addphotos') { openAlbum(selId); $('#albumFiles').click(); }
+$('#list').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]');
+  if (!b) return;
+  const id = b.dataset.id, act = b.dataset.act;
+  if (act === 'fly') select(id);
+  if (act === 'album') { select(id, false); openAlbum(id); }
+  if (act === 'edit') openEditor(id);
 });
 $('#mode').addEventListener('click', e => {
   if (e.target.id === 'signout') { store.lock(); render(); toast('Signed out on this device.'); }
@@ -404,6 +395,8 @@ $('#lbDel').addEventListener('click', async () => {
     ]);
     regions = regs;
     trips = saved ?? seed;
+    // Trips saved before their dates were known pick them up from the starting list.
+    if (saved) for (const t of trips) { const s = seed.find(x => x.id === t.id); if (s && !t.from && s.from) { t.from = s.from; t.to = s.to; } }
     $('#regionList').innerHTML = regions.map(f => f.properties.label).sort().map(l => `<option value="${esc(l)}"></option>`).join('');
     selId = byDate()[0]?.id ?? null;
     renderSide();
@@ -413,9 +406,10 @@ $('#lbDel').addEventListener('click', async () => {
       .backgroundColor('rgba(0,0,0,0)')
       .atmosphereColor('#5d8cff').atmosphereAltitude(0.18)
       .polygonsData(regions).polygonsTransitionDuration(motion ? 1600 : 0)
+      // Only places we've been get a hover label.
       .polygonLabel(f => {
         const here = trips.filter(t => t.region === f.properties.label).map(t => t.title);
-        return `<div class="tip">${esc(f.properties.label)}${here.length ? `<br><small>${esc(here.join(', '))}</small>` : ''}</div>`;
+        return here.length ? `<div class="tip">${esc(f.properties.label)}<br><small>${esc(here.join(', '))}</small></div>` : '';
       })
       .onPolygonClick(f => {
         const hit = byDate().find(t => t.region === f.properties.label);
@@ -429,6 +423,9 @@ $('#lbDel').addEventListener('click', async () => {
       .labelLat('lat').labelLng('lng').labelText(d => d.title).labelSize(0.9).labelDotRadius(0.35)
       .labelColor(() => '#ffe7a8').labelAltitude(0.032).labelResolution(2)
       .onLabelClick(d => select(d.id));
+    // No hand cursor over places we haven't been (unless editing, where clicking one adds it).
+    const visited = o => o?.properties && trips.some(t => t.region === o.properties.label);
+    if (globe.showPointerCursor) globe.showPointerCursor((type, o) => type === 'label' || (type === 'polygon' && (editMode || visited(o))));
     const m = globe.globeMaterial();
     m.color.set('#0a1538'); m.emissive.set('#050b22'); m.shininess = 12;
     globe.controls().autoRotate = motion; globe.controls().autoRotateSpeed = 0.4;

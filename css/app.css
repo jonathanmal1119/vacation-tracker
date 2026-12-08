@@ -1,5 +1,5 @@
 /* Day & night: the Earth at night, with the places we've been lit in daylight.
-   Night navy and city-light gold everywhere; the trip card is the one patch of daylight. */
+   Night navy and city-light gold everywhere. */
 :root{color-scheme:dark;--bg:#060a1a;--ink:#eef1ff;--soft:#9aa3c7;--gold:#ffcf6e;--day:#8fd96b;--card:#fff8e6;--cink:#1b2140;--csoft:#5b6182;--line:rgb(255 255 255/.12);--red:#c2412d}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Outfit,system-ui,sans-serif;overflow-x:clip}
@@ -32,32 +32,19 @@ h1{margin:0;font-size:clamp(32px,4.4vw,52px);font-weight:300;line-height:1.05;te
 .tip small{color:var(--soft)}
 .side{display:flex;flex-direction:column;gap:20px;padding-top:24px}
 
-/* the daylight card */
-.daycard{background:var(--card);color:var(--cink);border-radius:22px;padding:18px;box-shadow:0 0 0 1px rgb(255 207 110/.4),0 0 60px rgb(255 207 110/.18)}
-.photos{display:grid;grid-template-columns:2fr 1fr;grid-template-rows:repeat(2,minmax(0,1fr));gap:6px;height:210px;margin:0 0 14px;padding:0;border:0;background:none;width:100%}
-.photos img{width:100%;height:100%;object-fit:cover;border-radius:12px;background:#f0e4c4}
-.photos.n3 img:first-child{grid-row:span 2}
-.photos.n2{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:1fr}
-.photos.n1{grid-template-columns:1fr;grid-template-rows:1fr}
-.photos.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border:1.5px dashed #c9b37a;border-radius:14px;color:var(--csoft);font-size:15px;text-align:center;padding:16px}
-.photos.empty strong{color:var(--cink);font-weight:600;font-size:17px}
-.daycard .k{margin:0;font-size:13px;color:#7a5d0e;font-weight:500}
-.daycard h2{margin:2px 0 0;font-size:32px;font-weight:500;line-height:1.1}
-.when{margin:2px 0 10px;color:var(--csoft);font-size:15px}
-.note{margin:0;white-space:pre-line}
-.link{border:0;background:none;padding:0;color:#7a5d0e;text-decoration:underline;font-weight:500;min-height:32px}
-.card-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.solid,.plain{min-height:44px;padding:0 16px;border-radius:99px;font-weight:500;font-size:15px}
-.solid{border:0;background:var(--cink);color:var(--card)}
-.plain{border:1px solid #d9cba6;background:none;color:var(--cink)}
-
 /* trip list */
-.list h2{margin:0 0 8px;font-size:15px;font-weight:500;color:var(--soft)}
+.list h2{margin:0 0 10px;font-size:24px;font-weight:400;color:var(--ink)}
 .list ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
-.list button{width:100%;min-height:52px;display:flex;align-items:center;gap:12px;padding:8px 4px;border:0;border-bottom:1px solid var(--line);background:none;text-align:left}
-.list button[aria-pressed=true]{color:var(--gold)}
-.list .sun{flex:none;width:14px;height:14px;border-radius:50%;background:var(--day);box-shadow:0 0 10px var(--day)}
-.list .dt{margin-left:auto;font-size:14px;color:var(--soft);white-space:nowrap}
+.list li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
+.list .open{flex:1;min-height:64px;display:flex;flex-direction:column;justify-content:center;padding:8px 4px;border:0;background:none;text-align:left}
+.list .nm{font-size:18px;font-weight:500}
+.list .dt{font-size:14px;color:var(--soft)}
+.list li.on .nm{color:var(--gold)}
+.list .open:hover .nm{text-decoration:underline;text-underline-offset:3px}
+.list .ico{flex:none;width:44px;height:44px;border:0;border-radius:50%;background:none;color:var(--soft);display:grid;place-items:center}
+.list .ico:hover{background:rgb(255 255 255/.08);color:var(--ink)}
+.list .pin{color:var(--gold)}
+.list li.on .pin{background:rgb(255 207 110/.14)}
 .list .empty{padding:14px 4px;color:var(--soft)}
 .dark,.mode{font-size:15px;color:var(--soft);margin:0}
 .mode button{border:0;background:none;color:var(--gold);text-decoration:underline;padding:0;min-height:32px}

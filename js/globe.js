@@ -144,7 +144,7 @@ class FlatGlobe {
         const html = f ? (inPoly ? this.v('polygonLabel', f, '') : this.v('hexPolygonLabel', f, '')) : '';
         this.tip.innerHTML = html; this.tip.style.display = html ? 'block' : 'none';
         this.tip.style.left = x + 'px'; this.tip.style.top = y + 'px';
-        this.cv.style.cursor = f ? 'pointer' : 'grab';
+        this.cv.style.cursor = html ? 'pointer' : 'grab';
         if (f !== hovered && this.a.onPolygonHover) this.a.onPolygonHover(inPoly ? f : null);
         hovered = f;
       }, 60);
