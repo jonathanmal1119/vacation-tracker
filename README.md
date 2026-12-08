@@ -1,6 +1,12 @@
 # Our Vacation Map
 
-A night-time globe where every place we've been is lit up in daylight. Click a lit place to see the trip, open its photo album, or press **Add vacation** to light up somewhere new. You never need to touch the code to add a trip.
+A night-time globe where every place we've been is lit up in daylight. Click a lit place to see the trip or open its photo album.
+
+## Adding and editing trips
+
+The public site is view-only. To add a trip, go to **`/add`** (for example `https://jonathanmal1119.github.io/vacation-tracker/add`). The Add form opens, and that browser tab stays in edit mode: you get **Add vacation**, **Edit trip**, **Add photos**, cover and delete buttons, and clicking a dark place on the globe starts a trip there. Edit mode ends when you close the tab or press **Leave edit mode** at the bottom of the side panel. You never need to touch the code to add a trip.
+
+`/add` only shows the editing buttons. Once photo storage is connected, saving still needs your passcode, so someone who finds the address can't change anything.
 
 - **Cities and areas** (Poconos, Boston, Kyoto) light up their state or country and get a pin with their name.
 - **States and countries** (Vermont, Japan) light up on their own.
@@ -42,7 +48,7 @@ Photos and the trip list live in a Cloudflare R2 bucket, behind a small Cloudfla
    ```js
    window.VT_CONFIG = { apiBase: 'https://vacation-map-api.your-name.workers.dev' };
    ```
-6. Reload the site, press **Sign in to add trips**, and enter the passcode. Each of you does this once per device.
+6. Go to `/add`, press **Sign in to add trips**, and enter the passcode. Each of you does this once per device.
 
 Trips added in browser-only mode before this step don't move over by themselves; add them again once you're signed in.
 
@@ -66,6 +72,7 @@ Trips added in browser-only mode before this step don't move over by themselves;
 | Path | What it is |
 |---|---|
 | `index.html`, `css/app.css` | The page and its look |
+| `add/index.html` | The `/add` address: switches the tab into edit mode and opens the Add form |
 | `js/app.js` | Everything on screen: globe, trip card, album, photo viewer, add/edit form |
 | `js/globe.js` | The 3D globe, plus the flat fallback |
 | `js/places.js` | Countries and US states, and place search (OpenStreetMap) |

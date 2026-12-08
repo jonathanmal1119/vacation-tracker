@@ -8,6 +8,13 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store = makeStore(window.VT_CONFIG || {});
 
+// Edit mode: the public site is view-only. Visiting /add turns this tab into edit mode
+// until it's closed or you press Leave edit mode. Saving to the cloud still needs the passcode.
+const EDIT_KEY = 'vt-edit';
+let editMode = false;
+try { editMode = sessionStorage.getItem(EDIT_KEY) === '1'; } catch (e) {}
+const canEdit = () => editMode && store.canEdit();
+
 let regions = [], trips = [], selId = null, globe = null, litKey = '', pinKey = '';
 
 // ---------- helpers
@@ -109,34 +116,36 @@ function fly(t) {
 function render() { renderGlobe(); renderSide(); }
 
 function renderSide() {
-  const canEdit = store.canEdit();
+  const editing = canEdit();
   $('#count').textContent = plural(trips.length, 'place');
   const regs = new Set(trips.map(t => t.region));
   const states = [...regs].filter(r => r.endsWith(', USA')).length;
   const countries = new Set([...regs].map(r => r.endsWith(', USA') ? 'USA' : r)).size;
   $('#dark').textContent = `${195 - countries} countries and ${50 - states} US states are still in the dark.`;
-  $('#addBtn').hidden = !canEdit;
-  $('#signin').hidden = canEdit || store.mode !== 'cloud';
-  $('#mode').innerHTML = store.mode === 'local'
-    ? 'Saving to this browser only for now. Once photo storage is connected, trips and photos show up on both your devices.'
-    : canEdit ? 'Signed in on this device. <button id="signout">Sign out</button>' : '';
+  $('#addBtn').hidden = !editing;
+  $('#signin').hidden = !editMode || store.canEdit() || store.mode !== 'cloud';
+  const leave = ' <button id="leaveEdit">Leave edit mode</button>';
+  $('#mode').innerHTML = !editMode ? ''
+    : store.mode === 'local' ? 'Edit mode. Saving to this browser only until photo storage is connected.' + leave
+    : store.canEdit() ? 'Edit mode, signed in on this device. <button id="signout">Sign out</button>' + leave
+    : 'Edit mode. Sign in to make changes.' + leave;
   $('#list').innerHTML = trips.length ? byDate().map(t => `<li><button data-id="${esc(t.id)}" aria-pressed="${t.id === selId}"><span class="sun"></span><span>${esc(t.title)}</span><span class="dt">${esc(t.from ? fmtDay(t.from) : '')}</span></button></li>`).join('') : '<li class="empty">No trips yet.</li>';
   renderCard();
 }
 
 function renderCard() {
-  const t = tripById(selId), el = $('#card'), canEdit = store.canEdit();
+  const t = tripById(selId), el = $('#card'), editing = canEdit();
   if (!t) { el.innerHTML = '<h2>No trips yet</h2><p class="when">Press Add vacation to bring the sun up over your first place.</p>'; return; }
   const ps = photoOrder(t).slice(0, 3);
   const pics = ps.length
     ? `<button class="photos n${ps.length}" data-act="album" aria-label="Open the ${esc(t.title)} album">${ps.map(p => `<img src="${esc(store.url(p.display))}" alt="">`).join('')}</button>`
-    : canEdit ? `<button class="photos empty" data-act="addphotos"><strong>Add photos</strong><span>Bring in your favourites from ${esc(t.title)}</span></button>`
+    : editing ? `<button class="photos empty" data-act="addphotos"><strong>Add photos</strong><span>Bring in your favourites from ${esc(t.title)}</span></button>`
     : '<div class="photos empty"><span>No photos yet</span></div>';
   const when = fmtRange(t.from, t.to);
   el.innerHTML = `${pics}<p class="k">${esc(regionNote(t) || 'In daylight')}</p><h2>${esc(t.title)}</h2>
-    <p class="when">${when ? esc(when) : canEdit ? '<button class="link" data-act="edit">Add the dates</button>' : 'Dates not set'}</p>
+    <p class="when">${when ? esc(when) : editing ? '<button class="link" data-act="edit">Add the dates</button>' : 'Dates not set'}</p>
     ${t.note ? `<p class="note">${esc(t.note)}</p>` : ''}
-    <div class="card-actions"><button class="solid" data-act="album">Open album${t.photos.length ? ' · ' + plural(t.photos.length, 'photo') : ''}</button>${canEdit ? '<button class="plain" data-act="edit">Edit trip</button>' : ''}</div>`;
+    <div class="card-actions"><button class="solid" data-act="album">Open album${t.photos.length ? ' · ' + plural(t.photos.length, 'photo') : ''}</button>${editing ? '<button class="plain" data-act="edit">Edit trip</button>' : ''}</div>`;
 }
 
 function select(id, doFly = true) {
@@ -152,7 +161,15 @@ $('#card').addEventListener('click', e => {
   if (act === 'edit') openEditor(selId);
   if (act === 'addphotos') { openAlbum(selId); $('#albumFiles').click(); }
 });
-$('#mode').addEventListener('click', e => { if (e.target.id === 'signout') { store.lock(); render(); toast('Signed out on this device.'); } });
+$('#mode').addEventListener('click', e => {
+  if (e.target.id === 'signout') { store.lock(); render(); toast('Signed out on this device.'); }
+  if (e.target.id === 'leaveEdit') {
+    editMode = false;
+    try { sessionStorage.removeItem(EDIT_KEY); } catch (err) {}
+    render(); if (albumId) renderAlbum();
+    toast('Back to the view-only site.');
+  }
+});
 $('#addBtn').addEventListener('click', () => openEditor());
 $('#signin').addEventListener('click', () => openSignin());
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
@@ -169,6 +186,7 @@ function resetDelete() { delArmed = false; $('#delTrip').textContent = 'Delete t
 function setBusy(on) { busy = on; $('#saveBtn').disabled = on; }
 
 function openEditor(id = null, place = null) {
+  if (!editMode) return;
   if (!store.canEdit()) return openSignin();
   const t = id ? tripById(id) : null;
   draft = { id: t ? t.id : null, place: t ? { title: t.title, where: t.where || t.region, region: t.region, lat: t.lat, lng: t.lng, pin: t.pin } : place };
@@ -277,13 +295,13 @@ function openAlbum(id, push = true) {
 function renderAlbum() {
   const t = tripById(albumId);
   if (!t) { al.close(); return; }
-  const canEdit = store.canEdit();
+  const editing = canEdit();
   $('#albumTitle').textContent = t.title;
   $('#albumSub').textContent = [regionNote(t), fmtRange(t.from, t.to), t.photos.length ? plural(t.photos.length, 'photo') : ''].filter(Boolean).join(' · ');
-  $('#albumAdd').hidden = !canEdit;
+  $('#albumAdd').hidden = !editing;
   $('#thumbs').innerHTML = t.photos.length
     ? t.photos.map((p, i) => `<button class="th" data-i="${i}" aria-label="Open photo ${i + 1}"><img loading="lazy" decoding="async" src="${esc(store.url(p.thumb))}" alt="" width="240" height="240"></button>`).join('')
-    : `<p class="hint">No photos here yet.${canEdit ? ' Press Add photos to bring some in.' : ''}</p>`;
+    : `<p class="hint">No photos here yet.${editing ? ' Press Add photos to bring some in.' : ''}</p>`;
 }
 al.addEventListener('cancel', e => { if (albumBusy) e.preventDefault(); });
 al.addEventListener('close', () => {
@@ -324,7 +342,7 @@ function showPhoto() {
   img.src = store.url(p.display);
   img.alt = `Photo ${lbI + 1} of ${t.photos.length} from ${t.title}`;
   $('#lbCap').textContent = [`${lbI + 1} / ${t.photos.length}`, p.takenAt ? fmtDay(p.takenAt) + (p.takenAt.length > 10 ? ', ' + p.takenAt.slice(11, 16) : '') : ''].filter(Boolean).join(' · ');
-  lb.querySelectorAll('[data-edit]').forEach(b => { b.hidden = !store.canEdit(); });
+  lb.querySelectorAll('[data-edit]').forEach(b => { b.hidden = !canEdit(); });
   $('#lbCover').disabled = t.cover === p.id;
   $('#lbCover').textContent = t.cover === p.id ? 'Cover photo' : 'Make cover';
   $('#lbDown').textContent = store.keepsOriginals && p.original ? 'Download original' : 'Download';
@@ -402,7 +420,7 @@ $('#lbDel').addEventListener('click', async () => {
       .onPolygonClick(f => {
         const hit = byDate().find(t => t.region === f.properties.label);
         if (hit) select(hit.id);
-        else if (store.canEdit()) openEditor(null, placeFromRegion(f));
+        else if (editMode) openEditor(null, placeFromRegion(f));
       })
       .hexPolygonResolution(3).hexPolygonMargin(0.72).hexPolygonUseDots(true).hexPolygonAltitude(0.007)
       .hexPolygonColor(() => `rgba(255,207,110,${(0.35 + Math.random() * 0.45).toFixed(2)})`)
@@ -417,6 +435,10 @@ $('#lbDel').addEventListener('click', async () => {
     fitGlobe(globe, el);
     $('#msg').remove();
     renderGlobe();
+    if (location.hash === '#add') {
+      history.replaceState(null, '', location.pathname + location.search);
+      if (editMode) openEditor();
+    }
     if (location.hash) route();
     else if (selId) { const t = tripById(selId); globe.pointOfView({ lat: t.lat, lng: t.lng, altitude: 2.2 }, 0); }
   } catch (err) {
