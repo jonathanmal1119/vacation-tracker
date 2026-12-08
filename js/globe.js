@@ -1,48 +1,27 @@
-// The globe: globe.gl in 3D when the browser allows WebGL, otherwise a flat
-// canvas globe (FlatGlobe) that answers the same calls.
-// 3D globe when the browser allows WebGL, otherwise a flat drawn globe with the same API.
-const hasWebGL = () => {
-  try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); }
-  catch (e) { return false; }
-};
-const loadScript = src => new Promise((res, rej) => {
-  const s = document.createElement('script'); s.src = src; s.onload = res;
-  s.onerror = () => rej(new Error('Could not load ' + src)); document.head.appendChild(s);
-});
-export const makeGlobe = async (el, opts) => {
-  if (hasWebGL()) {
-    try { return new Globe(el, opts); }
-    catch (e) { console.warn('3D globe unavailable, using the flat one:', e); el.replaceChildren(); }
-  }
-  if (!window.d3) await loadScript('https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js');
-  return new FlatGlobe(el);
-};
+// The globe: a flat, canvas-drawn orthographic globe built on d3.
+export const makeGlobe = async el => new FlatGlobe(el);
 
-// A canvas-drawn orthographic globe that answers the subset of globe.gl calls the themes use.
+// Its settings use globe.gl-style chainable calls (polygonCapColor, labelsData, pointOfView…).
 const ATTRS = new Set(['ringLat', 'ringLng', 'labelLat', 'labelLng']);
 const KEYS = ['backgroundColor', 'atmosphereColor', 'atmosphereAltitude', 'showGraticules',
   'polygonCapColor', 'polygonSideColor', 'polygonStrokeColor', 'polygonAltitude', 'polygonLabel', 'onPolygonClick', 'onPolygonHover', 'polygonsTransitionDuration',
-  'hexPolygonResolution', 'hexPolygonMargin', 'hexPolygonUseDots', 'hexPolygonColor', 'hexPolygonAltitude', 'hexPolygonLabel', 'onHexPolygonClick',
   'ringLat', 'ringLng', 'ringColor', 'ringMaxRadius', 'ringPropagationSpeed', 'ringRepeatPeriod',
   'labelLat', 'labelLng', 'onLabelClick', 'labelText', 'labelSize', 'labelDotRadius', 'labelColor', 'labelAltitude', 'labelResolution', 'labelDotOrientation', 'onZoom',
   'arcStartLat', 'arcStartLng', 'arcEndLat', 'arcEndLng', 'arcColor', 'arcStroke', 'arcDashLength', 'arcDashGap', 'arcDashAnimateTime'];
-const DATA = { polygonsData: 'polys', hexPolygonsData: 'hexes', ringsData: 'rings', labelsData: 'labels', arcsData: 'arcs' };
+const DATA = { polygonsData: 'polys', ringsData: 'rings', labelsData: 'labels', arcsData: 'arcs' };
 const swatch = v => ({ v, set(c) { this.v = c; } });
 
 class FlatGlobe {
   constructor(el) {
     this.el = el; this.a = {}; this.W = el.clientWidth || 300; this.H = el.clientHeight || 300;
-    this.polys = []; this.hexes = []; this.rings = []; this.labels = []; this.arcs = [];
+    this.polys = []; this.rings = []; this.labels = []; this.arcs = [];
     this.rot = [60, -25]; this.alt = 2.5; this.ctrl = { autoRotate: false, autoRotateSpeed: 0.5 };
     this.mat = { color: swatch('#1b3a5c'), emissive: swatch('#000'), shininess: 0 };
     this.cv = document.createElement('canvas');
     this.cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab';
     this.tip = document.createElement('div');
     this.tip.style.cssText = 'position:absolute;pointer-events:none;display:none;z-index:3;transform:translate(12px,12px)';
-    const note = document.createElement('p');
-    note.textContent = '3D graphics are off in this browser, so this is the flat version. Drag to turn it.';
-    note.style.cssText = 'position:absolute;top:10px;left:12px;right:12px;margin:0;text-align:center;font-size:13px;opacity:.8;pointer-events:none;z-index:2';
-    el.append(this.cv, this.tip, note);
+    el.append(this.cv, this.tip);
     this.ctx = this.cv.getContext('2d');
     this.bindPointer();
     const tick = t => { this.now = t; this.step(); this.draw(); requestAnimationFrame(tick); };
@@ -65,8 +44,8 @@ class FlatGlobe {
     this.anim = { from: [...this.rot, this.alt], to: [this.rot[0] + dl, -p.lat, alt], t0: performance.now(), ms: Math.max(ms, 1) };
     return this;
   }
-  // Globe radius in pixels for a camera altitude, matching globe.gl's 50° perspective camera:
-  // the same stretch of ground spans the view's height as it would in 3D.
+  // Globe radius in pixels for a camera altitude, as if seen by a 50° perspective camera:
+  // low altitudes zoom right in, high ones show the whole globe.
   radius() {
     const half = this.H / 2, fov = 25 * Math.PI / 180, d = 1 + this.alt;
     if (d * Math.sin(fov) >= 1) return half * Math.tan(Math.asin(1 / d)) / Math.tan(fov);
@@ -99,10 +78,8 @@ class FlatGlobe {
     ctx.globalAlpha = 0.45; ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, cy, r * 1.2, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     ctx.beginPath(); path({ type: 'Sphere' }); ctx.fillStyle = this.mat.color.v; ctx.fill();
     if (this.v('showGraticules', null, false)) { ctx.beginPath(); path(d3.geoGraticule10()); ctx.strokeStyle = 'rgba(46,230,255,.18)'; ctx.lineWidth = 0.6; ctx.stroke(); }
-    const inPoly = new Set(this.polys);
     ctx.lineWidth = 0.6;
-    for (const f of this.hexes) if (!inPoly.has(f)) { ctx.beginPath(); path(f); ctx.fillStyle = this.v('hexPolygonColor', f, '#ccc'); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.12)'; ctx.stroke(); }
-    // Raised places get a lip in their side colour, nudged down, so they read as lifted like in 3D.
+    // Raised places get a lip in their side colour, nudged down, so they read as lifted.
     const lift = Math.min(6, Math.max(1.5, r / 140));
     for (const f of this.polys) {
       if (this.v('polygonAltitude', f, 0) > 0.01) {
@@ -112,7 +89,6 @@ class FlatGlobe {
       ctx.beginPath(); path(f); ctx.fillStyle = this.v('polygonCapColor', f, '#ccc'); ctx.fill();
       ctx.strokeStyle = this.v('polygonStrokeColor', f, 'rgba(0,0,0,0)'); ctx.stroke();
     }
-    this.drawDots(ctx, p, r);
     const t = this.now || 0, seen = (lng, lat) => d3.geoDistance([lng, lat], [-this.rot[0], -this.rot[1]]) < Math.PI / 2 - 0.02;
     for (const d of this.arcs) {
       const c = this.v('arcColor', d, '#fff');
@@ -139,62 +115,37 @@ class FlatGlobe {
       ctx.textAlign = 'left';
     }
   }
-  // The 3D globe sprinkles dots over hexPolygonsData; here, a lat/lng grid of dots
-  // inside each of those shapes, worked out once per data change.
-  dots() {
-    if (this.dotCache && this.dotCache.src === this.hexes) return this.dotCache.list;
-    const step = 1.15, list = [], rad = Math.PI / 180;
-    for (const f of this.hexes) {
-      let [[w, s], [e, n]] = d3.geoBounds(f);
-      if (e < w) e += 360;
-      for (let lat = Math.ceil(s / step) * step; lat <= n; lat += step) {
-        const dl = step / Math.max(0.2, Math.cos(lat * rad)), off = (Math.round(lat / step) % 2) * dl / 2;
-        for (let lng = Math.ceil(w / dl) * dl + off; lng <= e; lng += dl) {
-          const L = lng > 180 ? lng - 360 : lng;
-          if (!d3.geoContains(f, [L, lat])) continue;
-          const c = Math.cos(lat * rad);
-          list.push({ ll: [L, lat], v: [c * Math.cos(L * rad), c * Math.sin(L * rad), Math.sin(lat * rad)], col: this.v('hexPolygonColor', f, '#ffcf6e') });
-        }
-      }
-    }
-    this.dotCache = { src: this.hexes, list };
-    return list;
-  }
-  drawDots(ctx, p, r) {
-    if (!this.hexes.length) return;
-    const rad = Math.PI / 180, lng0 = -this.rot[0] * rad, lat0 = -this.rot[1] * rad, c0 = Math.cos(lat0);
-    const cv = [c0 * Math.cos(lng0), c0 * Math.sin(lng0), Math.sin(lat0)];
-    const size = Math.max(0.9, Math.min(6, r * 0.0042));
-    for (const d of this.dots()) {
-      const dot = d.v[0] * cv[0] + d.v[1] * cv[1] + d.v[2] * cv[2];
-      if (dot < 0.05) continue;
-      const [x, y] = p(d.ll);
-      if (x < -10 || y < -10 || x > this.W + 10 || y > this.H + 10) continue;
-      ctx.fillStyle = d.col; ctx.beginPath(); ctx.arc(x, y, size, 0, 7); ctx.fill();
-    }
-  }
   hit(x, y) {
     if (!this.proj) return null;
     const ll = this.proj.invert([x, y]);
     if (!ll || d3.geoDistance(ll, [-this.rot[0], -this.rot[1]]) > Math.PI / 2) return null;
-    return this.polys.find(f => d3.geoContains(f, ll)) || this.hexes.find(f => d3.geoContains(f, ll)) || null;
+    return this.polys.find(f => d3.geoContains(f, ll)) || null;
   }
   bindPointer() {
-    let last = null, moved = 0, hovered = null, pending = false;
+    let last = null, moved = 0, hovered = null, pending = false, pinch = null;
+    const pts = new Map(), gap = () => { const [a, b] = [...pts.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; };
     const pos = e => { const b = this.cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-    this.cv.addEventListener('pointerdown', e => { this.drag = true; last = pos(e); moved = 0; this.anim = null; this.cv.setPointerCapture(e.pointerId); this.cv.style.cursor = 'grabbing'; });
+    this.cv.addEventListener('pointerdown', e => {
+      pts.set(e.pointerId, pos(e));
+      if (pts.size === 2) pinch = { d: gap(), alt: this.alt };
+      this.drag = true; last = pos(e); moved = pts.size > 1 ? 99 : 0; this.anim = null; this.cv.setPointerCapture(e.pointerId); this.cv.style.cursor = 'grabbing'; });
+    const lift = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (pts.size === 1) last = [...pts.values()][0]; };
+    this.cv.addEventListener('pointercancel', e => { lift(e); if (!pts.size) this.drag = false; });
     this.cv.addEventListener('pointerup', e => {
+      lift(e);
+      if (pts.size) return;
       this.drag = false; this.cv.style.cursor = 'grab';
       if (moved > 5) return;
       const f = this.hit(...pos(e));
       if (!f) return;
-      if (this.polys.includes(f) && this.a.onPolygonClick) this.a.onPolygonClick(f);
-      else if (this.a.onHexPolygonClick) this.a.onHexPolygonClick(f);
+      if (this.a.onPolygonClick) this.a.onPolygonClick(f);
     });
     this.cv.addEventListener('wheel', e => { e.preventDefault(); this.anim = null; this.setAlt(this.alt * Math.exp(e.deltaY * 0.0015)); }, { passive: false });
     this.cv.addEventListener('pointerleave', () => { this.tip.style.display = 'none'; if (hovered && this.a.onPolygonHover) this.a.onPolygonHover(null); hovered = null; });
     this.cv.addEventListener('pointermove', e => {
       const [x, y] = pos(e);
+      if (pts.has(e.pointerId)) pts.set(e.pointerId, [x, y]);
+      if (pinch) { this.setAlt(pinch.alt * pinch.d / gap()); return; }
       if (this.drag && last) {
         const s = 57.3 / this.radius();
         moved += Math.abs(x - last[0]) + Math.abs(y - last[1]);
@@ -205,12 +156,12 @@ class FlatGlobe {
       pending = true;
       setTimeout(() => {
         pending = false;
-        const f = this.hit(x, y), inPoly = f && this.polys.includes(f);
-        const html = f ? (inPoly ? this.v('polygonLabel', f, '') : this.v('hexPolygonLabel', f, '')) : '';
+        const f = this.hit(x, y);
+        const html = f ? this.v('polygonLabel', f, '') : '';
         this.tip.innerHTML = html; this.tip.style.display = html ? 'block' : 'none';
         this.tip.style.left = x + 'px'; this.tip.style.top = y + 'px';
         this.cv.style.cursor = html ? 'pointer' : 'grab';
-        if (f !== hovered && this.a.onPolygonHover) this.a.onPolygonHover(inPoly ? f : null);
+        if (f !== hovered && this.a.onPolygonHover) this.a.onPolygonHover(f);
         hovered = f;
       }, 60);
     });

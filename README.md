@@ -12,7 +12,6 @@ The public site is view-only. To add a trip, go to **`/add`** (for example `http
 - **States and countries** (Vermont, Japan) light up on their own.
 - **Photos** are shrunk in the browser before upload: a 2048px copy to view, a 480px thumbnail for the album grid, and the untouched original (with its date and GPS) kept privately for download.
 - **Dates** fill themselves in from the photos if you leave them blank.
-- **If 3D graphics are off** in a browser, the site draws a flat globe instead.
 
 ## Try it on your computer
 
@@ -74,7 +73,7 @@ Trips added in browser-only mode before this step don't move over by themselves;
 | `index.html`, `css/app.css` | The page and its look |
 | `add/index.html` | The `/add` address: switches the tab into edit mode and opens the Add form |
 | `js/app.js` | Everything on screen: globe, trip card, album, photo viewer, add/edit form |
-| `js/globe.js` | The 3D globe, plus the flat fallback |
+| `js/globe.js` | The globe, drawn flat on a canvas with d3 |
 | `js/places.js` | Countries and US states, and place search (OpenStreetMap) |
 | `js/photos.js` | Shrinking photos and reading their date and GPS |
 | `js/store.js` | Saving: browser-only, or the Cloudflare Worker |

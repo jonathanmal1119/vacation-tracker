@@ -1,4 +1,4 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=7';
+import { makeGlobe, fitGlobe } from './globe.js?v=8';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
 import { processPhoto } from './photos.js';
 import { makeStore } from './store.js';
@@ -100,15 +100,14 @@ function renderGlobe() {
   const pk = JSON.stringify(trips.map(t => [t.id, spotsOf(t)]));
   if (pk !== pinKey) {
     pinKey = pk;
-    // One dot per place we stayed. globe.gl hangs 3D objects on the items it draws,
-    // so hand it fresh objects, never the trips themselves.
+    // One dot per place we stayed.
     const placed = trips.flatMap(t => spotsOf(t).map(sp => ({ id: t.id, title: sp.name, lat: sp.lat, lng: sp.lng, side: sp.side || 'right' })));
     globe.ringsData(placed).labelsData(placed);
   }
 }
 
 // Camera that frames a trip's whole state or country so it fills most of the view.
-// globe.gl's camera has a 50° vertical field of view; altitude is in globe radii above the surface.
+// Altitude is in globe radii above the surface, seen through a 50° field of view (see FlatGlobe.radius).
 function viewFor(t) {
   const f = regions.find(r => r.properties.label === t.region);
   if (!f || !window.d3) return { lat: t.lat, lng: t.lng, altitude: 0.6 };
@@ -420,7 +419,7 @@ $('#lbDel').addEventListener('click', async () => {
     renderSide();
 
     const el = $('#globe');
-    globe = (await makeGlobe(el, { animateIn: motion }))
+    globe = (await makeGlobe(el))
       .backgroundColor('rgba(0,0,0,0)')
       .atmosphereColor('#5d8cff').atmosphereAltitude(0.18)
       .polygonsData(regions).polygonsTransitionDuration(motion ? 1600 : 0)
@@ -439,9 +438,6 @@ $('#lbDel').addEventListener('click', async () => {
       .labelLat('lat').labelLng('lng').labelText(d => d.title).labelSize(0.9).labelDotRadius(0.35)
       .labelColor(() => '#ffe7a8').labelDotOrientation(d => d.side === 'top' ? 'top' : 'bottom').labelAltitude(0.032).labelResolution(2)
       .onLabelClick(d => select(d.id));
-    // No hand cursor over places we haven't been (unless editing, where clicking one adds it).
-    const visited = o => o?.properties && trips.some(t => t.region === o.properties.label);
-    if (globe.showPointerCursor) globe.showPointerCursor((type, o) => type === 'label' || (type === 'polygon' && (editMode || visited(o))));
     // Labels and rings are sized in degrees, so shrink them as the camera comes in close.
     let zk = 1;
     const sizeFor = alt => Math.max(0.12, Math.min(1, alt / 1.2));
@@ -452,8 +448,7 @@ $('#lbDel').addEventListener('click', async () => {
       globe.labelSize(0.9 * k).labelDotRadius(0.35 * k).ringMaxRadius(4 * k);
     };
     if (globe.onZoom) globe.onZoom(pov => applyZoom(pov.altitude));
-    const m = globe.globeMaterial();
-    m.color.set('#0a1538'); m.emissive.set('#050b22'); m.shininess = 12;
+    globe.globeMaterial().color.set('#0a1538');
     globe.controls().autoRotate = motion; globe.controls().autoRotateSpeed = 0.4;
     fitGlobe(globe, el);
     $('#msg').remove();
