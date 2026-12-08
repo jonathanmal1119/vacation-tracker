@@ -1,4 +1,4 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=11';
+import { makeGlobe, fitGlobe } from './globe.js?v=12';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
 import { processPhoto } from './photos.js';
 import { makeStore } from './store.js';
@@ -168,7 +168,7 @@ function render() { renderGlobe(); renderSide(); renderTrips(); renderTrip(); re
 
 function renderSide() {
   const editing = canEdit();
-  $('#count').textContent = plural(trips.length, 'place');
+  $('#count').textContent = plural(trips.length, 'trip');
   const regs = new Set(trips.map(t => t.region));
   const states = [...regs].filter(r => r.endsWith(', USA')).length;
   const countries = new Set([...regs].map(r => r.endsWith(', USA') ? 'USA' : r)).size;
