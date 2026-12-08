@@ -3,5 +3,5 @@
 // for example 'https://vacation-map-api.your-name.workers.dev'.
 // Leave it empty to save trips and photos in this browser only.
 window.VT_CONFIG = {
-  apiBase: '',
+  apiBase: 'https://vacation-map-api.jmaxmalave.workers.dev',
 };
