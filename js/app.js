@@ -105,10 +105,25 @@ function renderGlobe() {
   }
 }
 
+// Camera that frames a trip's whole state or country so it fills most of the view.
+// globe.gl's camera has a 50° vertical field of view; altitude is in globe radii above the surface.
+function viewFor(t) {
+  const f = regions.find(r => r.properties.label === t.region);
+  if (!f || !window.d3) return { lat: t.lat, lng: t.lng, altitude: 0.6 };
+  const [[w, s], [e, n]] = d3.geoBounds(f);
+  const span = Math.max(d3.geoDistance([w, s], [e, n]), d3.geoDistance([w, n], [e, s]), 0.02);
+  const [lng, lat] = d3.geoInterpolate([w, s], [e < w ? e + 360 : e, n])(0.5);
+  const el = $('#globe'), aspect = el.clientWidth / Math.max(1, el.clientHeight);
+  const half = Math.atan(Math.tan(25 * Math.PI / 180) * Math.min(1, aspect)) * 0.7;
+  const a = Math.min(span, 2.6) / 2;
+  const altitude = Math.max(0.14, Math.cos(a) + Math.sin(a) / Math.tan(half) - 1);
+  return { lat, lng, altitude };
+}
+
 function fly(t) {
   if (!globe || !Number.isFinite(t.lat)) return;
   globe.controls().autoRotate = false;
-  globe.pointOfView({ lat: t.lat, lng: t.lng, altitude: t.pin ? 0.9 : 1.2 }, motion ? 1500 : 0);
+  globe.pointOfView(viewFor(t), motion ? 1500 : 0);
 }
 
 // ---------- side panel
@@ -426,6 +441,16 @@ $('#lbDel').addEventListener('click', async () => {
     // No hand cursor over places we haven't been (unless editing, where clicking one adds it).
     const visited = o => o?.properties && trips.some(t => t.region === o.properties.label);
     if (globe.showPointerCursor) globe.showPointerCursor((type, o) => type === 'label' || (type === 'polygon' && (editMode || visited(o))));
+    // Labels and rings are sized in degrees, so shrink them as the camera comes in close.
+    let zk = 1;
+    const sizeFor = alt => Math.max(0.12, Math.min(1, alt / 1.2));
+    const applyZoom = alt => {
+      const k = sizeFor(alt);
+      if (Math.abs(k - zk) / zk < 0.08) return;
+      zk = k;
+      globe.labelSize(0.9 * k).labelDotRadius(0.35 * k).ringMaxRadius(4 * k);
+    };
+    if (globe.onZoom) globe.onZoom(pov => applyZoom(pov.altitude));
     const m = globe.globeMaterial();
     m.color.set('#0a1538'); m.emissive.set('#050b22'); m.shininess = 12;
     globe.controls().autoRotate = motion; globe.controls().autoRotateSpeed = 0.4;
@@ -437,7 +462,7 @@ $('#lbDel').addEventListener('click', async () => {
       if (editMode) openEditor();
     }
     if (location.hash) route();
-    else if (selId) { const t = tripById(selId); globe.pointOfView({ lat: t.lat, lng: t.lng, altitude: 1.5 }, 0); }
+    else if (selId) { const t = tripById(selId); globe.pointOfView({ lat: t.lat, lng: t.lng, altitude: 0.7 }, 0); applyZoom(0.7); }
   } catch (err) {
     console.error(err);
     $('#msg').textContent = 'The map could not load: ' + err.message;
