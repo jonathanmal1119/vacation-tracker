@@ -1,4 +1,4 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=17';
+import { makeGlobe, fitGlobe } from './globe.js?v=18';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
 import { processPhoto } from './photos.js';
 import { makeStore } from './store.js';
@@ -641,7 +641,7 @@ $('#lbDel').addEventListener('click', async () => {
       .onPolygonClick(f => {
         const hit = byDate().find(t => t.region === f.properties.label);
         if (hit) select(hit.id);
-        else if (editMode) openEditor(null, placeFromRegion(f));
+        else if (canEdit()) openEditor(null, placeFromRegion(f));
       })
       .ringLat('lat').ringLng('lng').ringColor(() => k => `rgba(255,207,110,${0.8 * (1 - k)})`)
       .ringMaxRadius(4).ringPropagationSpeed(1.5).ringRepeatPeriod(motion ? 2200 : 0)
@@ -663,7 +663,8 @@ $('#lbDel').addEventListener('click', async () => {
     fitGlobe(globe, el);
     $('#msg').remove();
     renderGlobe();
-    if (addOnLoad && editMode) openEditor();
+    // /add opens the form only when already signed in; otherwise the header shows Sign in.
+    if (addOnLoad && editMode && store.canEdit()) openEditor();
     const r = parseRoute();
     if (r.view === 'map' && r.id && tripById(r.id)) select(r.id);
     else if (selId) { const t = tripById(selId); globe.pointOfView({ lat: t.lat, lng: t.lng, altitude: 0.7 }, 0); applyZoom(0.7); }
