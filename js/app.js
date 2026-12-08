@@ -1,4 +1,4 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=13';
+import { makeGlobe, fitGlobe } from './globe.js?v=14';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
 import { processPhoto } from './photos.js';
 import { makeStore } from './store.js';
@@ -606,7 +606,7 @@ $('#lbDel').addEventListener('click', async () => {
 (async () => {
   const addOnLoad = location.hash === '#add';
   try {
-    const seed = await fetch('data/trips.json').then(r => r.json());
+    const seed = await fetch('data/trips.json', { cache: 'no-cache' }).then(r => r.json());
     const [regs, saved] = await Promise.all([
       loadRegions(),
       store.load().catch(err => { console.warn(err); toast("Couldn't reach photo storage, so this is the starting list."); return null; }),
