@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day and Night Map</title>
+<meta name="claude:search" content="A day-and-night travel tracker: a 3D globe at night, with dark land speckled by warm city lights, where every country or US state you have visited is lit up in daylight green. A light daylight card shows the selected trip's photos and notes beside a list of trips, with an Add vacation form. Like a night-time satellite view of Earth.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&display=swap">
+<style>
+/* VOICE quiet and a little romantic: night is everywhere we haven't been yet
+   IDEA the Earth seen from orbit at night, with our trips lit up in daylight
+   PICTURE a night globe of city lights where visited places glow green and gold
+   COLOUR deep-night navy, warm city-light gold, daylight green; the trip card is the one patch of daylight
+   TYPE Outfit, light weights for big lines; LAYOUT globe across two thirds, a daylight card and trip list beside it */
+:root{color-scheme:dark;--bg:#060a1a;--ink:#eef1ff;--soft:#9aa3c7;--gold:#ffcf6e;--day:#8fd96b;--card:#fff8e6;--cink:#1b2140;--csoft:#5b6182;--line:rgb(255 255 255/.12)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Outfit,system-ui,sans-serif;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.sky{position:fixed;inset:0;pointer-events:none;background-image:radial-gradient(1px 1px at 12% 18%,#fff8 50%,transparent),radial-gradient(1px 1px at 72% 12%,#fff6 50%,transparent),radial-gradient(1.5px 1.5px at 38% 72%,#fff7 50%,transparent),radial-gradient(1px 1px at 88% 58%,#fff5 50%,transparent),radial-gradient(1px 1px at 22% 88%,#fff6 50%,transparent),radial-gradient(1.5px 1.5px at 58% 36%,#fff4 50%,transparent),radial-gradient(1px 1px at 94% 90%,#fff7 50%,transparent)}
+.wrap{position:relative;max-width:1320px;margin:0 auto;padding:18px max(4vw,16px) 48px}
+.themes{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;color:var(--soft)}
+.themes a{color:var(--soft)}.themes a[aria-current]{color:var(--gold);text-decoration:none}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 32px;margin:22px 0 8px}
+h1{margin:0;font-size:clamp(32px,4.4vw,52px);font-weight:300;line-height:1.05;text-wrap:balance;flex:1 1 420px}
+.sub{margin:10px 0 0;font-size:17px;color:var(--soft);font-weight:300}
+.add{min-height:50px;padding:0 24px;border:0;border-radius:99px;background:var(--gold);color:#2a1d00;font-weight:600;font-size:16px;cursor:pointer;display:flex;align-items:center;gap:10px;box-shadow:0 0 32px rgb(255 207 110/.35)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start}
+.stage{position:relative;height:min(76vh,720px);min-height:520px}
+#globe{position:absolute;inset:0}
+.msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft)}
+.key{position:absolute;left:0;bottom:6px;display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;color:var(--soft)}
+.key i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.side{display:flex;flex-direction:column;gap:20px;padding-top:24px}
+.daycard{background:var(--card);color:var(--cink);border-radius:22px;padding:18px;box-shadow:0 0 0 1px rgb(255 207 110/.4),0 0 60px rgb(255 207 110/.18)}
+.photos{display:grid;grid-template-columns:2fr 1fr;grid-template-rows:repeat(2,minmax(0,1fr));gap:6px;height:200px;margin-bottom:14px}
+.photos>*:first-child{grid-row:span 2}
+.photos img,.ph{width:100%;height:100%;object-fit:cover;border-radius:12px;background:#f0e4c4}
+.ph{display:grid;place-items:center;font-size:13px;color:var(--csoft)}
+.daycard .k{margin:0;font-size:13px;color:#8a6a12;font-weight:500}
+.daycard h2{margin:2px 0 0;font-size:32px;font-weight:500;line-height:1.1}
+.when{margin:2px 0 10px;color:var(--csoft);font-size:15px}
+.daycard p{margin:0}
+.tag{display:block;margin-top:10px;font-size:13px;color:var(--csoft)}
+.list h3{margin:0 0 8px;font-size:15px;font-weight:500;color:var(--soft)}
+.list ul{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.list button{width:100%;min-height:52px;display:flex;align-items:center;gap:12px;padding:8px 4px;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer;text-align:left}
+.list button[aria-pressed=true]{color:var(--gold)}
+.list .sun{flex:none;width:14px;height:14px;border-radius:50%;background:var(--day);box-shadow:0 0 10px var(--day)}
+.list span:last-child{margin-left:auto;font-size:14px;color:var(--soft);white-space:nowrap}
+.dark{font-size:15px;color:var(--soft);margin:0}
+.tip{background:#0d1430;border:1px solid var(--line);border-radius:10px;padding:6px 10px;font:15px Outfit,sans-serif;color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,calc(100% + 40px));visibility:hidden;background:var(--card);color:var(--cink);border-radius:99px;padding:12px 22px;font-weight:500;box-shadow:0 0 40px rgb(255 207 110/.4);transition:transform .6s ease;z-index:9;max-width:92vw;text-align:center}
+.toast.on{transform:translate(-50%,0);visibility:visible}
+.dlg{border:0;border-radius:24px;padding:0;width:min(520px,94vw);background:var(--card);color:var(--cink)}
+.dlg::backdrop{background:rgb(3 6 18/.72)}
+.dlg-form{display:flex;flex-direction:column;gap:6px;padding:24px}
+.dlg-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.dlg-head h2{margin:0;font-size:28px;font-weight:500}
+.dlg-x{width:44px;height:44px;border:0;border-radius:50%;background:#f0e4c4;cursor:pointer;display:grid;place-items:center}
+.dlg label{font-size:14px;font-weight:500;margin-top:6px}
+.dlg input:not([type=file]),.dlg textarea{width:100%;min-height:46px;padding:8px 14px;border:1px solid #d9cba6;border-radius:12px;background:#fff;font-size:16px}
+.dlg-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dlg-drop{display:flex;flex-direction:column;gap:2px;margin-top:10px!important;padding:14px;border:1.5px dashed #c9b37a;border-radius:14px;cursor:pointer}
+.dlg-drop span{font-weight:400;color:var(--csoft)}
+.dlg-drop input{margin-top:8px;font-size:14px}
+.dlg-status{min-height:1.5em;margin:4px 0;color:var(--csoft);font-size:14px}
+.dlg-go{min-height:50px;border:0;border-radius:99px;background:var(--cink);color:var(--card);font-weight:600;font-size:17px;cursor:pointer}
+@media(max-width:980px){.grid{grid-template-columns:minmax(0,1fr)}.stage{height:min(110vw,600px);min-height:0}.side{padding-top:0}}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="sky" aria-hidden="true"></div>
+<div class="wrap">
+  <nav class="themes" aria-label="Themes">Themes: <a href="cute.html">Cute</a><a href="cyber.html">Cyber</a><a href="daynight.html" aria-current="page">Day &amp; night</a></nav>
+  <header>
+    <div style="flex:1 1 420px"><h1>The sun has come up over <span id="count">3 places</span> for us.</h1>
+      <p class="sub" id="sub">Everywhere else is still night. For now.</p></div>
+    <button class="add" data-add><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>Add vacation</button>
+  </header>
+  <div class="grid">
+    <section class="stage" aria-label="Globe">
+      <div id="globe"></div>
+      <div class="msg" id="msg">Waiting for nightfall…</div>
+      <div class="key"><span><i style="background:var(--day);box-shadow:0 0 8px var(--day)"></i>Daylight: we've been</span><span><i style="background:var(--gold);opacity:.6"></i>City lights: not yet</span></div>
+    </section>
+    <aside class="side">
+      <article class="daycard" id="card" aria-live="polite"></article>
+      <section class="list"><h3>In daylight</h3><ul id="list"></ul></section>
+      <p class="dark" id="dark"></p>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/globe.gl@2.46.2/dist/globe.gl.min.js"></script>
+<script src="core.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let places = [], trips = VT.SAMPLE.map(t => ({ ...t })), sel = 0, globe, add, litKey = '';
+const visited = () => new Set(trips.map(t => t.label));
+
+function paint() {
+  const v = visited(), s = VT.stats(trips), on = f => v.has(f.properties.label);
+  globe.polygonCapColor(f => on(f) ? '#8fd96b' : '#10182f')
+       .polygonSideColor(f => on(f) ? 'rgba(255,207,110,.55)' : 'rgba(10,16,34,.8)')
+       .polygonStrokeColor(f => on(f) ? '#fff4c8' : 'rgba(255,207,110,.14)')
+       .polygonAltitude(f => on(f) ? 0.028 : 0.005);
+  const key = [...v].sort().join('|');
+  if (key !== litKey) { litKey = key; globe.hexPolygonsData(places.filter(f => !on(f))); globe.ringsData(trips.map(t => VT.center(VT.featureOf(places, t.label)))); }
+  $('#count').textContent = s.places + (s.places === 1 ? ' place' : ' places');
+  $('#dark').textContent = `${195 - s.countries} countries and ${50 - s.states} US states are still in the dark.`;
+  $('#list').innerHTML = trips.map((t, i) => `<li><button data-i="${i}" aria-pressed="${i === sel}"><span class="sun"></span><span>${VT.esc(t.place)}</span><span>${VT.esc(VT.fmt(t.from))}</span></button></li>`).join('');
+  const t = trips[sel];
+  const pics = t.photos.length ? t.photos.slice(0, 3).map(u => `<img src="${VT.esc(u)}" alt="Photo from ${VT.esc(t.place)}">`).join('') : '<div class="ph">cover photo</div><div class="ph">photo</div><div class="ph">photo</div>';
+  $('#card').innerHTML = `<div class="photos">${pics}</div><p class="k">In daylight since ${VT.esc(VT.fmt(t.from))}</p><h2>${VT.esc(t.place)}</h2><p class="when">${VT.esc(VT.fmt(t.from, t.to))}</p><p>${VT.esc(t.note || 'No notes yet.')}</p>` +
+    (t.sample ? '<span class="tag">Sample trip</span>' : t.before ? `<span class="tag">${t.photos.length} photos · ${VT.size(t.before)} shrunk to ${VT.size(t.after)}</span>` : '');
+}
+
+function select(i) {
+  sel = i; paint();
+  const f = VT.featureOf(places, trips[i].label);
+  if (f) { globe.controls().autoRotate = false; globe.pointOfView({ ...VT.center(f), altitude: 1.7 }, 1500); }
+}
+
+let toastTimer;
+function toast(text) {
+  const el = $('#toast'); el.textContent = text; el.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('on'), 3800);
+}
+
+$('#list').addEventListener('click', e => { const b = e.target.closest('button'); if (b) select(+b.dataset.i); });
+
+VT.loadPlaces().then(async p => {
+  places = p;
+  const el = $('#globe');
+  globe = (await VT.makeGlobe(el, { animateIn: motion }))
+    .backgroundColor('rgba(0,0,0,0)')
+    .atmosphereColor('#5d8cff').atmosphereAltitude(0.18)
+    .polygonsData(places).polygonsTransitionDuration(motion ? 1600 : 0)
+    .polygonLabel(f => `<div class="tip">${VT.esc(f.properties.label)}</div>`)
+    .onPolygonClick(f => { const i = trips.findIndex(t => t.label === f.properties.label); i >= 0 ? select(i) : add.open(f.properties.label); })
+    .hexPolygonResolution(3).hexPolygonMargin(0.72).hexPolygonUseDots(true).hexPolygonAltitude(0.007)
+    .hexPolygonColor(() => `rgba(255,207,110,${(0.35 + Math.random() * 0.45).toFixed(2)})`)
+    .ringLat('lat').ringLng('lng').ringColor(() => t => `rgba(255,207,110,${0.8 * (1 - t)})`).ringMaxRadius(5).ringPropagationSpeed(1.5).ringRepeatPeriod(motion ? 2200 : 0);
+  const m = globe.globeMaterial(); m.color.set('#0a1538'); m.emissive.set('#050b22'); m.shininess = 12;
+  globe.controls().autoRotate = motion; globe.controls().autoRotateSpeed = 0.4;
+  VT.fit(globe, el);
+  $('#msg').remove();
+  add = VT.mountAdd({ places, title: 'Bring the sun up somewhere new', submit: 'Light it up', onAdd: trip => {
+    trips.push(trip); select(trips.length - 1);
+    toast(`The sun just came up over ${trip.place}.`);
+  } });
+  select(0);
+}).catch(err => { $('#msg').textContent = 'The map could not load: ' + err.message; });
+}
+</script>
+</body>
+</html>

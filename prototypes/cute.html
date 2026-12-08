@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adventure Map</title>
+<meta name="claude:search" content="A cute, game-like travel tracker: a spinning 3D globe made of candy-coloured hexagons where each logged vacation unlocks a country or US state. Shows a level and XP bar, achievement badges, a quest log of trips and an Add vacation form that shrinks photos in the browser. Like a sticker album or a board game map.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE playful and proud, like a shared sticker album
+   IDEA a board-game map: every trip unlocks a region and earns XP
+   PICTURE a chunky candy-hex globe spinning on a sky card
+   COLOUR sky ground, plum ink, unlocks in candy pink, sun yellow and mint
+   TYPE Fredoka throughout; LAYOUT globe stage with a sidebar of trip, badges and quest log */
+:root{color-scheme:light dark;--bg:light-dark(#cdeeff,#16143a);--card:light-dark(#ffffff,#25215a);--ink:light-dark(#2d2350,#f3efff);--soft:light-dark(#6b5f8f,#b9b0e0);--line:light-dark(#e6defa,#3a347a);--pink:#ff5c9a;--sun:#ffc83d;--mint:#3fc791;--lock:light-dark(#efe9ff,#3a3478)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Fredoka,system-ui,sans-serif;overflow-x:clip}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.wrap{max-width:1320px;margin:0 auto;padding:16px max(3vw,14px) 40px}
+.themes{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:var(--soft);margin-bottom:12px}
+.themes a{color:var(--soft)}.themes a[aria-current]{color:var(--ink);font-weight:600;text-decoration:none}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;margin-bottom:18px}
+h1{margin:0;font-size:clamp(30px,4vw,44px);font-weight:700;line-height:1.05;letter-spacing:-.5px}
+.lvl{display:flex;align-items:center;gap:12px;flex:1 1 280px;max-width:440px}
+.lvl b{flex:none;background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 12px;font-weight:600}
+.bar{flex:1;height:18px;border-radius:99px;background:var(--card);border:2px solid var(--ink);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--sun);border-right:2px solid var(--ink);transition:width .8s cubic-bezier(.3,1.4,.5,1)}
+.xp{font-size:14px;color:var(--soft);white-space:nowrap}
+.add{margin-left:auto;min-height:48px;padding:0 22px;border:2px solid var(--ink);border-radius:16px;background:var(--pink);color:#fff;font-weight:600;font-size:17px;cursor:pointer;box-shadow:0 4px 0 var(--ink);display:flex;align-items:center;gap:8px}
+.add:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px}
+.stage{position:relative;min-height:600px;background:var(--card);border:2px solid var(--ink);border-radius:28px;box-shadow:0 6px 0 var(--ink);overflow:hidden}
+#globe{position:absolute;inset:0}
+.msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--soft)}
+.hint{position:absolute;left:16px;bottom:14px;right:16px;font-size:14px;color:var(--soft);pointer-events:none}
+.side{display:flex;flex-direction:column;gap:20px}
+.card{background:var(--card);border:2px solid var(--ink);border-radius:24px;padding:18px;box-shadow:0 5px 0 var(--ink)}
+.card h2{margin:0 0 10px;font-size:20px;font-weight:600}
+.photos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.photos img,.ph{width:100%;aspect-ratio:1;object-fit:cover;border-radius:14px;border:2px solid var(--ink);background:var(--lock)}
+.ph{display:grid;place-items:center;font-size:13px;color:var(--soft)}
+.trip h3{margin:0;font-size:28px;line-height:1.1}
+.when{color:var(--soft);font-size:15px;margin:2px 0 8px}
+.trip p{margin:0}
+.tag{display:inline-block;margin-top:10px;font-size:13px;color:var(--soft)}
+.badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;text-align:center;font-size:13px;line-height:1.25}
+.badge svg{display:block;margin:0 auto 6px}
+.badge.off{color:var(--soft)}
+.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.log button{width:100%;min-height:48px;display:flex;align-items:center;gap:12px;padding:6px 12px;border:2px solid var(--line);border-radius:14px;background:none;cursor:pointer;text-align:left}
+.log button[aria-pressed=true]{border-color:var(--ink)}
+.dot{flex:none;width:16px;height:16px;border-radius:50%;border:2px solid var(--ink)}
+.log span:last-child{margin-left:auto;font-size:13px;color:var(--soft);white-space:nowrap}
+.tip{background:var(--card);color:var(--ink);border:2px solid var(--ink);border-radius:12px;padding:6px 10px;font:500 15px Fredoka,sans-serif}
+.tip small{color:var(--soft)}
+.toast{position:fixed;left:50%;top:24px;transform:translate(-50%,calc(-100% - 40px));visibility:hidden;background:var(--sun);color:#2d2350;border:2px solid #2d2350;border-radius:18px;padding:12px 20px;font-weight:600;box-shadow:0 5px 0 #2d2350;transition:transform .5s cubic-bezier(.3,1.5,.5,1);z-index:9;max-width:90vw;text-align:center}
+.toast.on{transform:translate(-50%,0);visibility:visible}
+.dlg{border:2px solid var(--ink);border-radius:26px;padding:0;width:min(520px,94vw);background:var(--card);color:var(--ink);box-shadow:0 8px 0 var(--ink)}
+.dlg::backdrop{background:rgb(45 35 80/.45)}
+.dlg-form{display:flex;flex-direction:column;gap:6px;padding:22px}
+.dlg-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.dlg-head h2{margin:0;font-size:28px}
+.dlg-x{width:44px;height:44px;border:2px solid var(--ink);border-radius:14px;background:var(--lock);cursor:pointer;display:grid;place-items:center}
+.dlg label{font-weight:500;margin-top:6px}
+.dlg input:not([type=file]),.dlg textarea{width:100%;min-height:46px;padding:8px 14px;border:2px solid var(--line);border-radius:14px;background:var(--bg);font-size:16px}
+.dlg textarea{resize:vertical}
+.dlg-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dlg-drop{display:flex;flex-direction:column;gap:2px;margin-top:10px!important;padding:14px;border:2px dashed var(--soft);border-radius:16px;cursor:pointer}
+.dlg-drop span{font-size:14px;color:var(--soft);font-weight:400}
+.dlg-drop input{margin-top:8px;font-size:14px}
+.dlg-status{min-height:1.5em;margin:4px 0;color:var(--soft);font-size:14px}
+.dlg-go{min-height:50px;border:2px solid var(--ink);border-radius:16px;background:var(--mint);color:#13261d;font-weight:600;font-size:18px;cursor:pointer;box-shadow:0 4px 0 var(--ink)}
+@media(max-width:960px){.grid{grid-template-columns:minmax(0,1fr)}.stage{min-height:min(110vw,560px)}.add{margin-left:0}}
+@media(prefers-reduced-motion:reduce){.bar i,.toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="themes" aria-label="Themes">Themes: <a href="cute.html" aria-current="page">Cute</a><a href="cyber.html">Cyber</a><a href="daynight.html">Day &amp; night</a></nav>
+  <header>
+    <h1>Our Adventure Map</h1>
+    <div class="lvl"><b id="lvl">Lvl 1</b><div class="bar" role="progressbar" aria-label="XP to next level" id="barWrap"><i id="bar" style="width:0"></i></div><span class="xp" id="xp">0 XP</span></div>
+    <button class="add" data-add><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add vacation</button>
+  </header>
+  <div class="grid">
+    <section class="stage" aria-label="Globe">
+      <div id="globe"></div>
+      <div class="msg" id="msg">Loading the map…</div>
+      <p class="hint">Drag to spin. Tap a coloured place to open it, or a grey one to unlock it.</p>
+    </section>
+    <aside class="side">
+      <article class="card trip" id="trip" aria-live="polite"></article>
+      <section class="card"><h2>Badges</h2><div class="badges" id="badges"></div></section>
+      <section class="card"><h2>Quest log</h2><ul class="log" id="log"></ul></section>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/globe.gl@2.46.2/dist/globe.gl.min.js"></script>
+<script src="core.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const COLORS = ['#ff5c9a', '#ffc83d', '#3fc791', '#ff8f3d', '#8f7bff'];
+const BADGES = [
+  { name: 'First stamp', desc: '1 place', c: '#ff5c9a', ok: s => s.places >= 1 },
+  { name: 'Stateside', desc: 'a US state', c: '#3fc791', ok: s => s.states >= 1 },
+  { name: 'Passport pals', desc: '2 countries', c: '#8f7bff', ok: s => s.countries >= 2 },
+  { name: 'Hat trick', desc: '3 places', c: '#ffc83d', ok: s => s.places >= 3 },
+  { name: 'Shutterbugs', desc: '10 photos', c: '#ff8f3d', ok: s => s.photos >= 10 },
+  { name: 'World tour', desc: '10 places', c: '#3fb5ff', ok: s => s.places >= 10 },
+];
+const star = c => `<svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23" fill="${c}" stroke="currentColor" stroke-width="2.5"/><path d="M26 13l3.8 8 8.7 1-6.4 6 1.7 8.6L26 32.4l-7.8 4.2 1.7-8.6-6.4-6 8.7-1z" fill="#fff" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`;
+const lock = `<svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23" fill="var(--lock)" stroke="currentColor" stroke-width="2" stroke-dasharray="4 4"/><rect x="18" y="24" width="16" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M21 24v-4a5 5 0 0 1 10 0v4" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>`;
+const xpOf = s => s.places * 100 + s.photos * 10;
+const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let places = [], trips = VT.SAMPLE.map(t => ({ ...t })), sel = 0, globe, add;
+const visited = () => new Map(trips.map((t, i) => [t.label, i]));
+
+function paint() {
+  const v = visited(), s = VT.stats(trips), xp = xpOf(s);
+  globe.hexPolygonColor(f => v.has(f.properties.label) ? COLORS[v.get(f.properties.label) % COLORS.length] : '#ece6ff')
+       .hexPolygonAltitude(f => v.has(f.properties.label) ? 0.045 : 0.008);
+  // Solid shapes under the hexes so even tiny states stay visible and clickable.
+  globe.polygonsData(places.filter(f => v.has(f.properties.label)))
+       .polygonCapColor(f => COLORS[v.get(f.properties.label) % COLORS.length]);
+  $('#lvl').textContent = 'Lvl ' + (Math.floor(xp / 250) + 1);
+  $('#bar').style.width = (xp % 250) / 2.5 + '%';
+  $('#barWrap').setAttribute('aria-valuenow', xp % 250); $('#barWrap').setAttribute('aria-valuemax', 250);
+  $('#xp').textContent = (250 - xp % 250) + ' XP to next level';
+  $('#badges').innerHTML = BADGES.map(b => `<div class="badge ${b.ok(s) ? '' : 'off'}">${b.ok(s) ? star(b.c) : lock}${VT.esc(b.name)}<br><small>${VT.esc(b.desc)}</small></div>`).join('');
+  $('#log').innerHTML = trips.map((t, i) => `<li><button data-i="${i}" aria-pressed="${i === sel}"><span class="dot" style="background:${COLORS[i % COLORS.length]}"></span><span>${VT.esc(t.place)}</span><span>${VT.esc(VT.fmt(t.from))}</span></button></li>`).join('');
+  showTrip();
+}
+
+function showTrip() {
+  const t = trips[sel];
+  if (!t) { $('#trip').innerHTML = '<h2>No trips yet</h2><p>Press Add vacation to unlock your first place.</p>'; return; }
+  const pics = t.photos.length ? t.photos.slice(0, 6).map(u => `<img src="${VT.esc(u)}" alt="Photo from ${VT.esc(t.place)}">`).join('') : '<div class="ph">photo</div><div class="ph">photo</div><div class="ph">photo</div>';
+  const saved = t.photos.length && t.before ? `<span class="tag">${t.photos.length} photos · ${VT.size(t.before)} shrunk to ${VT.size(t.after)}</span>` : '';
+  $('#trip').innerHTML = `<div class="photos">${pics}</div><h3>${VT.esc(t.place)}</h3><p class="when">${VT.esc(VT.fmt(t.from, t.to))}</p><p>${VT.esc(t.note || 'No notes yet.')}</p>${t.sample ? '<span class="tag">Sample trip</span>' : saved}`;
+}
+
+function select(i, fly = true) {
+  sel = i; paint();
+  const f = VT.featureOf(places, trips[i].label);
+  if (fly && f) { globe.controls().autoRotate = false; globe.pointOfView({ ...VT.center(f), altitude: 1.7 }, 1200); }
+}
+
+let toastTimer;
+function toast(text) {
+  const t = $('#toast'); t.textContent = text; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 3800);
+}
+
+$('#log').addEventListener('click', e => { const b = e.target.closest('button'); if (b) select(+b.dataset.i); });
+
+VT.loadPlaces().then(async p => {
+  places = p;
+  const el = $('#globe');
+  globe = (await VT.makeGlobe(el, { animateIn: motion }))
+    .backgroundColor('rgba(0,0,0,0)')
+    .atmosphereColor('#ffffff').atmosphereAltitude(0.2)
+    .hexPolygonsData(places).hexPolygonResolution(3).hexPolygonMargin(0.22)
+    .hexPolygonLabel(f => `<div class="tip">${VT.esc(f.properties.label)}<br><small>${visited().has(f.properties.label) ? 'Unlocked!' : 'Locked: tap to add'}</small></div>`)
+    .onHexPolygonClick(f => { const v = visited(); v.has(f.properties.label) ? select(v.get(f.properties.label)) : add.open(f.properties.label); })
+    .polygonSideColor(() => 'rgba(0,0,0,0)').polygonStrokeColor(() => '#2d2350').polygonAltitude(0.012)
+    .polygonLabel(f => `<div class="tip">${VT.esc(f.properties.label)}<br><small>Unlocked!</small></div>`)
+    .onPolygonClick(f => select(visited().get(f.properties.label)));
+  globe.globeMaterial().color.set('#86ccf5');
+  globe.controls().autoRotate = motion; globe.controls().autoRotateSpeed = 0.6;
+  VT.fit(globe, el);
+  $('#msg').remove();
+  add = VT.mountAdd({ places, title: 'New adventure!', submit: 'Unlock it', onAdd: trip => {
+    const before = VT.stats(trips), had = BADGES.filter(b => b.ok(before));
+    trips.push(trip);
+    const after = VT.stats(trips), gained = xpOf(after) - xpOf(before);
+    const fresh = BADGES.filter(b => b.ok(after) && !had.includes(b));
+    select(trips.length - 1);
+    toast(`${trip.place} unlocked! +${gained} XP` + (fresh.length ? ` · Badge: ${fresh.map(b => b.name).join(', ')}` : ''));
+  } });
+  select(0);
+}).catch(err => { $('#msg').textContent = 'The map could not load: ' + err.message; });
+}
+</script>
+</body>
+</html>

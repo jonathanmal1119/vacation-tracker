@@ -1,0 +1,6 @@
+[
+  { "id": "poconos", "title": "Poconos", "where": "Pocono Mountains, Pennsylvania", "region": "Pennsylvania, USA", "lat": 41.06, "lng": -75.32, "pin": true, "from": "", "to": "", "note": "", "cover": "", "photos": [] },
+  { "id": "vermont", "title": "Vermont", "where": "Vermont, USA", "region": "Vermont, USA", "lat": 44.07, "lng": -72.67, "pin": false, "from": "", "to": "", "note": "", "cover": "", "photos": [] },
+  { "id": "boston", "title": "Boston", "where": "Boston, Massachusetts", "region": "Massachusetts, USA", "lat": 42.3601, "lng": -71.0589, "pin": true, "from": "", "to": "", "note": "", "cover": "", "photos": [] },
+  { "id": "japan", "title": "Japan", "where": "Japan", "region": "Japan", "lat": 36.2, "lng": 138.25, "pin": false, "from": "", "to": "", "note": "", "cover": "", "photos": [] }
+]

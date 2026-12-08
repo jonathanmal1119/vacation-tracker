@@ -1,0 +1,11 @@
+name = "vacation-map-api"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "vacation-map"
+
+[vars]
+# The addresses your site is served from, comma-separated (local preview first).
+ALLOWED_ORIGINS = "http://localhost:8000,https://jonathanmal1119.github.io"

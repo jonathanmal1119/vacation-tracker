@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vacation Map Themes</title>
+<meta name="claude:search" content="A launcher for three working prototypes of a couples' vacation tracker built on a 3D globe: a cute game-like theme, a cyber futuristic theme and a day-and-night theme. Each card opens a live page where you can spin the globe, open trips and add a vacation with photos.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600&family=Chakra+Petch:wght@600&family=Outfit:wght@300;400;500&display=swap">
+<style>
+/* VOICE friendly picker, gets out of the way
+   IDEA three postcards, each in its theme's own colours
+   PICTURE the cards themselves, each with a small globe drawn in its style
+   COLOUR neutral ink ground so each card's colours lead
+   TYPE Outfit, each card's name in its theme's font; LAYOUT three equal columns that stack on phones */
+:root{color-scheme:light dark;--bg:light-dark(#f3f2ef,#121318);--ink:light-dark(#1b1c22,#eceef4);--soft:light-dark(#5d606b,#a4a8b6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Outfit,system-ui,sans-serif}
+.wrap{max-width:1200px;margin:0 auto;padding:clamp(28px,5vw,64px) max(4vw,16px)}
+h1{margin:0;font-size:clamp(32px,4.5vw,50px);font-weight:400;line-height:1.05;text-wrap:balance}
+.lede{margin:12px 0 32px;color:var(--soft);max-width:62ch}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.card{display:flex;flex-direction:column;border-radius:22px;overflow:hidden;text-decoration:none;color:inherit;transition:transform .2s}
+.card:hover{transform:translateY(-4px)}
+.card:focus-visible{outline:3px solid var(--ink);outline-offset:4px}
+.art{height:230px;display:grid;place-items:center}
+.txt{padding:18px 20px 22px;flex:1}
+.txt h2{margin:0 0 6px;font-size:28px;line-height:1.1}
+.txt p{margin:0;font-size:16px}
+.go{display:inline-block;margin-top:12px;font-weight:500}
+.c1{background:#cdeeff;color:#2d2350}.c1 h2{font-family:Fredoka,sans-serif}
+.c2{background:#04101b;color:#e6fbff}.c2 h2{font-family:'Chakra Petch',sans-serif}.c2 .go{color:#2ee6ff}
+.c3{background:#0a1130;color:#eef1ff}.c3 .go{color:#ffcf6e}
+.note{margin-top:28px;font-size:15px;color:var(--soft)}
+@media(max-width:860px){.cards{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>Pick a look for our vacation map</h1>
+  <p class="lede">Three working prototypes. Spin the globe, click a lit-up place to open it, and try Add vacation with a few real photos to see how small they get.</p>
+  <div class="cards">
+    <a class="card c1" href="cute.html">
+      <div class="art"><svg width="170" height="170" viewBox="0 0 170 170" aria-hidden="true"><circle cx="85" cy="85" r="76" fill="#86ccf5" stroke="#2d2350" stroke-width="4"/><g stroke="#2d2350" stroke-width="2"><path d="M45 60l12-7 12 7v14l-12 7-12-7z" fill="#ece6ff"/><path d="M69 60l12-7 12 7v14l-12 7-12-7z" fill="#ff5c9a"/><path d="M57 81l12-7 12 7v14l-12 7-12-7z" fill="#ece6ff"/><path d="M93 88l12-7 12 7v14l-12 7-12-7z" fill="#ffc83d"/><path d="M81 109l12-7 12 7v14l-12 7-12-7z" fill="#3fc791"/><path d="M105 109l12-7 12 7v14l-12 7-12-7z" fill="#ece6ff"/></g></svg></div>
+      <div class="txt"><h2>Cute &amp; gamified</h2><p>A candy-hex globe. Every trip unlocks a place, earns XP and badges.</p><span class="go">Open it →</span></div>
+    </a>
+    <a class="card c2" href="cyber.html">
+      <div class="art"><svg width="170" height="170" viewBox="0 0 170 170" fill="none" aria-hidden="true"><circle cx="85" cy="85" r="76" stroke="#2ee6ff" stroke-width="1.5"/><ellipse cx="85" cy="85" rx="34" ry="76" stroke="#2ee6ff" stroke-opacity=".5"/><ellipse cx="85" cy="85" rx="76" ry="28" stroke="#2ee6ff" stroke-opacity=".5"/><path d="M9 85h152M85 9v152" stroke="#2ee6ff" stroke-opacity=".3"/><path d="M52 62Q85 10 122 70" stroke="#ff2e88" stroke-width="2" stroke-dasharray="6 4"/><rect x="46" y="58" width="12" height="10" fill="#ff2e88"/><rect x="116" y="66" width="12" height="10" fill="#ff2e88"/></svg></div>
+      <div class="txt"><h2>Cyber</h2><p>A wireframe globe. Places we've been rise as glowing blocks joined by flight paths.</p><span class="go">Open it →</span></div>
+    </a>
+    <a class="card c3" href="daynight.html">
+      <div class="art"><svg width="170" height="170" viewBox="0 0 170 170" aria-hidden="true"><circle cx="85" cy="85" r="76" fill="#0a1538" stroke="#5d8cff" stroke-opacity=".6" stroke-width="3"/><g fill="#ffcf6e"><circle cx="50" cy="70" r="2"/><circle cx="62" cy="96" r="1.6"/><circle cx="110" cy="58" r="1.8"/><circle cx="122" cy="104" r="2"/><circle cx="76" cy="124" r="1.5"/><circle cx="98" cy="122" r="1.7"/><circle cx="44" cy="104" r="1.4"/></g><path d="M78 62l16-6 12 14-8 18-18-4z" fill="#8fd96b" stroke="#fff4c8" stroke-width="1.5"/></svg></div>
+      <div class="txt"><h2>Day &amp; night</h2><p>The Earth at night. Every place we've been is lit up in daylight.</p><span class="go">Open it →</span></div>
+    </a>
+  </div>
+  <p class="note">Vermont, Italy and Japan are sample trips. Anything you add lives only in this tab for now; real saving comes with the storage step.</p>
+</main>
+</body>
+</html>
