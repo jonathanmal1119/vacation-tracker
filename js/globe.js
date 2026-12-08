@@ -64,7 +64,7 @@ class FlatGlobe {
       this.rot = [from[0] + (to[0] - from[0]) * e, from[1] + (to[1] - from[1]) * e];
       this.setAlt(from[2] + (to[2] - from[2]) * e);
       if (k === 1) this.anim = null;
-    } else if (this.ctrl.autoRotate && !this.drag) this.rot[0] += this.ctrl.autoRotateSpeed * 0.15;
+    } else if (this.ctrl.autoRotate && !this.paused && !this.drag) this.rot[0] += this.ctrl.autoRotateSpeed * 0.15;
   }
   draw() {
     const { ctx, W, H } = this, dpr = devicePixelRatio || 1;
@@ -126,12 +126,17 @@ class FlatGlobe {
     if (!ll || d3.geoDistance(ll, [-this.rot[0], -this.rot[1]]) > Math.PI / 2) return null;
     return this.polys.find(f => d3.geoContains(f, ll)) || null;
   }
+  // Touching the globe stops the spin; it starts again after a minute of no touching.
+  pause(ms = 60000) {
+    this.paused = true; clearTimeout(this.idle);
+    this.idle = setTimeout(() => { this.paused = false; }, ms);
+  }
   bindPointer() {
     let last = null, moved = 0, hovered = null, pending = false, pinch = null;
     const pts = new Map(), gap = () => { const [a, b] = [...pts.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]) || 1; };
     const pos = e => { const b = this.cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
     this.cv.addEventListener('pointerdown', e => {
-      pts.set(e.pointerId, pos(e));
+      pts.set(e.pointerId, pos(e)); this.pause();
       if (pts.size === 2) pinch = { d: gap(), alt: this.alt };
       this.drag = true; last = pos(e); moved = pts.size > 1 ? 99 : 0; this.anim = null; this.cv.setPointerCapture(e.pointerId); this.cv.style.cursor = 'grabbing'; });
     const lift = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (pts.size === 1) last = [...pts.values()][0]; };
@@ -139,13 +144,13 @@ class FlatGlobe {
     this.cv.addEventListener('pointerup', e => {
       lift(e);
       if (pts.size) return;
-      this.drag = false; this.cv.style.cursor = 'grab';
+      this.drag = false; this.cv.style.cursor = 'grab'; this.pause();
       if (moved > 5) return;
       const f = this.hit(...pos(e));
       if (!f) return;
       if (this.a.onPolygonClick) this.a.onPolygonClick(f);
     });
-    this.cv.addEventListener('wheel', e => { e.preventDefault(); this.anim = null; this.setAlt(this.alt * Math.exp(e.deltaY * 0.0015)); }, { passive: false });
+    this.cv.addEventListener('wheel', e => { e.preventDefault(); this.anim = null; this.pause(); this.setAlt(this.alt * Math.exp(e.deltaY * 0.0015)); }, { passive: false });
     this.cv.addEventListener('pointerleave', () => { this.tip.style.display = 'none'; if (hovered && this.a.onPolygonHover) this.a.onPolygonHover(null); hovered = null; });
     this.cv.addEventListener('pointermove', e => {
       const [x, y] = pos(e);

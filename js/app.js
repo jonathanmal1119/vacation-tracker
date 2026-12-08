@@ -1,6 +1,6 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=23';
+import { makeGlobe, fitGlobe } from './globe.js?v=24';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
-import { processPhoto, processVideo, isVideo } from './photos.js?v=23';
+import { processPhoto, processVideo, isVideo } from './photos.js?v=24';
 import { makeStore } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -211,7 +211,7 @@ function viewFor(t) {
 
 function fly(t) {
   if (!globe || !Number.isFinite(t.lat)) return;
-  globe.controls().autoRotate = false;
+  if (globe.pause) globe.pause(); else globe.controls().autoRotate = false;
   globe.pointOfView(viewFor(t), motion ? 1500 : 0);
 }
 
