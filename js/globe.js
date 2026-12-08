@@ -24,7 +24,7 @@ const KEYS = ['backgroundColor', 'atmosphereColor', 'atmosphereAltitude', 'showG
   'polygonCapColor', 'polygonSideColor', 'polygonStrokeColor', 'polygonAltitude', 'polygonLabel', 'onPolygonClick', 'onPolygonHover', 'polygonsTransitionDuration',
   'hexPolygonResolution', 'hexPolygonMargin', 'hexPolygonUseDots', 'hexPolygonColor', 'hexPolygonAltitude', 'hexPolygonLabel', 'onHexPolygonClick',
   'ringLat', 'ringLng', 'ringColor', 'ringMaxRadius', 'ringPropagationSpeed', 'ringRepeatPeriod',
-  'labelLat', 'labelLng', 'onLabelClick', 'labelText', 'labelSize', 'labelDotRadius', 'labelColor', 'labelAltitude', 'labelResolution', 'onZoom',
+  'labelLat', 'labelLng', 'onLabelClick', 'labelText', 'labelSize', 'labelDotRadius', 'labelColor', 'labelAltitude', 'labelResolution', 'labelDotOrientation', 'onZoom',
   'arcStartLat', 'arcStartLng', 'arcEndLat', 'arcEndLng', 'arcColor', 'arcStroke', 'arcDashLength', 'arcDashGap', 'arcDashAnimateTime'];
 const DATA = { polygonsData: 'polys', hexPolygonsData: 'hexes', ringsData: 'rings', labelsData: 'labels', arcsData: 'arcs' };
 const swatch = v => ({ v, set(c) { this.v = c; } });
@@ -132,7 +132,11 @@ class FlatGlobe {
       if (!seen(lng, lat)) continue;
       const [x, y] = p([lng, lat]);
       ctx.fillStyle = this.v('labelColor', d, '#fff'); ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill();
-      ctx.font = '500 13px system-ui, sans-serif'; ctx.fillText(this.v('labelText', d, ''), x + 6, y - 6);
+      ctx.font = '500 13px system-ui, sans-serif';
+      const side = d.side || 'right', txt = this.v('labelText', d, '');
+      ctx.textAlign = side === 'right' ? 'left' : 'center';
+      ctx.fillText(txt, side === 'right' ? x + 6 : x, side === 'top' ? y - 7 : side === 'bottom' ? y + 16 : y - 6);
+      ctx.textAlign = 'left';
     }
   }
   // The 3D globe sprinkles dots over hexPolygonsData; here, a lat/lng grid of dots

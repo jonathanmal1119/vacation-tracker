@@ -1,4 +1,4 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=6';
+import { makeGlobe, fitGlobe } from './globe.js?v=7';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
 import { processPhoto } from './photos.js';
 import { makeStore } from './store.js';
@@ -15,7 +15,7 @@ let editMode = false;
 try { editMode = sessionStorage.getItem(EDIT_KEY) === '1'; } catch (e) {}
 const canEdit = () => editMode && store.canEdit();
 
-let regions = [], trips = [], selId = null, globe = null, litKey = '', pinKey = '';
+let regions = [], trips = [], selId = null, globe = null, pinKey = '';
 
 // ---------- helpers
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, '').slice(0, 16);
@@ -25,6 +25,9 @@ const fmtRange = (a, b) => !a ? '' : (!b || b === a) ? fmtDay(a) : fmtDay(a, a.s
 const byDate = () => trips.map((t, i) => ({ t, i })).sort((x, y) => (y.t.from || '').localeCompare(x.t.from || '') || x.i - y.i).map(o => o.t);
 const tripById = id => trips.find(t => t.id === id);
 const regionNote = t => t.region && !t.region.startsWith(t.title) ? t.region : '';
+// The towns and cities we stayed in on a trip. A city trip is its own spot.
+const spotsOf = t => Array.isArray(t.spots) && t.spots.length ? t.spots.filter(sp => Number.isFinite(sp.lat) && Number.isFinite(sp.lng))
+  : t.pin && Number.isFinite(t.lat) && Number.isFinite(t.lng) ? [{ name: t.title, lat: t.lat, lng: t.lng }] : [];
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 
 let toastTimer;
@@ -94,14 +97,13 @@ function renderGlobe() {
        .polygonSideColor(f => on(f) ? 'rgba(255,207,110,.55)' : 'rgba(10,16,34,.8)')
        .polygonStrokeColor(f => on(f) ? '#fff4c8' : 'rgba(255,207,110,.14)')
        .polygonAltitude(f => on(f) ? 0.028 : 0.005);
-  const key = [...lit].sort().join('|');
-  if (key !== litKey) { litKey = key; globe.hexPolygonsData(regions.filter(f => !on(f))); }
-  const pk = trips.map(t => [t.id, t.title, t.lat, t.lng, t.pin].join()).join('|');
+  const pk = JSON.stringify(trips.map(t => [t.id, spotsOf(t)]));
   if (pk !== pinKey) {
     pinKey = pk;
-    // globe.gl hangs 3D objects on the items it draws, so hand it copies, never the trips themselves.
-    const placed = trips.filter(t => Number.isFinite(t.lat) && Number.isFinite(t.lng)).map(t => ({ id: t.id, title: t.title, lat: t.lat, lng: t.lng, pin: t.pin }));
-    globe.ringsData(placed).labelsData(placed.filter(t => t.pin));
+    // One dot per place we stayed. globe.gl hangs 3D objects on the items it draws,
+    // so hand it fresh objects, never the trips themselves.
+    const placed = trips.flatMap(t => spotsOf(t).map(sp => ({ id: t.id, title: sp.name, lat: sp.lat, lng: sp.lng, side: sp.side || 'right' })));
+    globe.ringsData(placed).labelsData(placed);
   }
 }
 
@@ -251,6 +253,7 @@ $('#editForm').addEventListener('submit', async e => {
   try {
     await mutate(list => {
       const t = list.find(x => x.id === id);
+      if (t && (t.lat !== fields.lat || t.lng !== fields.lng)) delete t.spots; // moved to a new place
       if (t) Object.assign(t, fields); else list.push({ id, ...fields, cover: '', photos: [] });
     });
     selId = id;
@@ -411,7 +414,7 @@ $('#lbDel').addEventListener('click', async () => {
     regions = regs;
     trips = saved ?? seed;
     // Trips saved before their dates were known pick them up from the starting list.
-    if (saved) for (const t of trips) { const s = seed.find(x => x.id === t.id); if (s && !t.from && s.from) { t.from = s.from; t.to = s.to; } }
+    if (saved) for (const t of trips) { const s = seed.find(x => x.id === t.id); if (s && !t.from && s.from) { t.from = s.from; t.to = s.to; } if (s && !t.spots && s.spots) t.spots = s.spots; }
     $('#regionList').innerHTML = regions.map(f => f.properties.label).sort().map(l => `<option value="${esc(l)}"></option>`).join('');
     selId = byDate()[0]?.id ?? null;
     renderSide();
@@ -431,12 +434,10 @@ $('#lbDel').addEventListener('click', async () => {
         if (hit) select(hit.id);
         else if (editMode) openEditor(null, placeFromRegion(f));
       })
-      .hexPolygonResolution(3).hexPolygonMargin(0.72).hexPolygonUseDots(true).hexPolygonAltitude(0.007)
-      .hexPolygonColor(() => `rgba(255,207,110,${(0.35 + Math.random() * 0.45).toFixed(2)})`)
       .ringLat('lat').ringLng('lng').ringColor(() => k => `rgba(255,207,110,${0.8 * (1 - k)})`)
       .ringMaxRadius(4).ringPropagationSpeed(1.5).ringRepeatPeriod(motion ? 2200 : 0)
       .labelLat('lat').labelLng('lng').labelText(d => d.title).labelSize(0.9).labelDotRadius(0.35)
-      .labelColor(() => '#ffe7a8').labelAltitude(0.032).labelResolution(2)
+      .labelColor(() => '#ffe7a8').labelDotOrientation(d => d.side === 'top' ? 'top' : 'bottom').labelAltitude(0.032).labelResolution(2)
       .onLabelClick(d => select(d.id));
     // No hand cursor over places we haven't been (unless editing, where clicking one adds it).
     const visited = o => o?.properties && trips.some(t => t.region === o.properties.label);
