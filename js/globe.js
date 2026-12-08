@@ -102,7 +102,17 @@ class FlatGlobe {
     const inPoly = new Set(this.polys);
     ctx.lineWidth = 0.6;
     for (const f of this.hexes) if (!inPoly.has(f)) { ctx.beginPath(); path(f); ctx.fillStyle = this.v('hexPolygonColor', f, '#ccc'); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,.12)'; ctx.stroke(); }
-    for (const f of this.polys) { ctx.beginPath(); path(f); ctx.fillStyle = this.v('polygonCapColor', f, '#ccc'); ctx.fill(); ctx.strokeStyle = this.v('polygonStrokeColor', f, 'rgba(0,0,0,0)'); ctx.stroke(); }
+    // Raised places get a lip in their side colour, nudged down, so they read as lifted like in 3D.
+    const lift = Math.min(6, Math.max(1.5, r / 140));
+    for (const f of this.polys) {
+      if (this.v('polygonAltitude', f, 0) > 0.01) {
+        ctx.save(); ctx.translate(0, lift); ctx.beginPath(); path(f);
+        ctx.fillStyle = this.v('polygonSideColor', f, 'rgba(0,0,0,.3)'); ctx.fill(); ctx.restore();
+      }
+      ctx.beginPath(); path(f); ctx.fillStyle = this.v('polygonCapColor', f, '#ccc'); ctx.fill();
+      ctx.strokeStyle = this.v('polygonStrokeColor', f, 'rgba(0,0,0,0)'); ctx.stroke();
+    }
+    this.drawDots(ctx, p, r);
     const t = this.now || 0, seen = (lng, lat) => d3.geoDistance([lng, lat], [-this.rot[0], -this.rot[1]]) < Math.PI / 2 - 0.02;
     for (const d of this.arcs) {
       const c = this.v('arcColor', d, '#fff');
@@ -123,6 +133,40 @@ class FlatGlobe {
       const [x, y] = p([lng, lat]);
       ctx.fillStyle = this.v('labelColor', d, '#fff'); ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill();
       ctx.font = '500 13px system-ui, sans-serif'; ctx.fillText(this.v('labelText', d, ''), x + 6, y - 6);
+    }
+  }
+  // The 3D globe sprinkles dots over hexPolygonsData; here, a lat/lng grid of dots
+  // inside each of those shapes, worked out once per data change.
+  dots() {
+    if (this.dotCache && this.dotCache.src === this.hexes) return this.dotCache.list;
+    const step = 1.15, list = [], rad = Math.PI / 180;
+    for (const f of this.hexes) {
+      let [[w, s], [e, n]] = d3.geoBounds(f);
+      if (e < w) e += 360;
+      for (let lat = Math.ceil(s / step) * step; lat <= n; lat += step) {
+        const dl = step / Math.max(0.2, Math.cos(lat * rad)), off = (Math.round(lat / step) % 2) * dl / 2;
+        for (let lng = Math.ceil(w / dl) * dl + off; lng <= e; lng += dl) {
+          const L = lng > 180 ? lng - 360 : lng;
+          if (!d3.geoContains(f, [L, lat])) continue;
+          const c = Math.cos(lat * rad);
+          list.push({ ll: [L, lat], v: [c * Math.cos(L * rad), c * Math.sin(L * rad), Math.sin(lat * rad)], col: this.v('hexPolygonColor', f, '#ffcf6e') });
+        }
+      }
+    }
+    this.dotCache = { src: this.hexes, list };
+    return list;
+  }
+  drawDots(ctx, p, r) {
+    if (!this.hexes.length) return;
+    const rad = Math.PI / 180, lng0 = -this.rot[0] * rad, lat0 = -this.rot[1] * rad, c0 = Math.cos(lat0);
+    const cv = [c0 * Math.cos(lng0), c0 * Math.sin(lng0), Math.sin(lat0)];
+    const size = Math.max(0.9, Math.min(6, r * 0.0042));
+    for (const d of this.dots()) {
+      const dot = d.v[0] * cv[0] + d.v[1] * cv[1] + d.v[2] * cv[2];
+      if (dot < 0.05) continue;
+      const [x, y] = p(d.ll);
+      if (x < -10 || y < -10 || x > this.W + 10 || y > this.H + 10) continue;
+      ctx.fillStyle = d.col; ctx.beginPath(); ctx.arc(x, y, size, 0, 7); ctx.fill();
     }
   }
   hit(x, y) {
