@@ -1,6 +1,6 @@
-import { makeGlobe, fitGlobe } from './globe.js?v=25';
+import { makeGlobe, fitGlobe } from './globe.js?v=27';
 import { loadRegions, regionByLabel, searchPlaces, placeFromHit, placeFromRegion } from './places.js';
-import { processPhoto, processVideo, isVideo } from './photos.js?v=25';
+import { processPhoto, processVideo, isVideo } from './photos.js?v=27';
 import { makeStore } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -43,6 +43,25 @@ const KINDS = {
   other: { group: 'Good to know', one: 'Other', icon: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>' },
 };
 const placesOf = t => Array.isArray(t.places) ? t.places.filter(p => p && p.name) : [];
+const BED = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${KINDS.stay.icon}</svg>`;
+
+// ---------- ratings: 1–5 stars. A trip has one from Jon and one from Tiff; overall is their average.
+const okStar = v => { v = Math.round(Number(v)); return v >= 1 && v <= 5 ? v : 0; };
+const tripScore = t => { const r = [okStar(t.rating?.jon), okStar(t.rating?.tiff)].filter(Boolean); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : 0; };
+const fmtScore = v => (Math.round(v * 10) / 10).toString();
+// Read-only stars that can show halves (an average of 4 and 5 is 4.5).
+const starsHtml = (v, label = '') => v ? `<span class="stars" role="img" aria-label="${esc((label ? label + ': ' : '') + fmtScore(v))} out of 5"><span class="s-bg" aria-hidden="true">★★★★★</span><span class="s-fg" aria-hidden="true" style="width:${v / 5 * 100}%">★★★★★</span></span>` : '';
+// Editable stars in the editor. Tap a star to set it; tap the same star again to clear.
+function setPick(el, v) {
+  v = okStar(v); el.dataset.value = v;
+  if (!el.children.length) el.innerHTML = [1, 2, 3, 4, 5].map(i => `<button type="button" data-v="${i}" aria-label="${i} star${i > 1 ? 's' : ''}">★</button>`).join('');
+  el.querySelectorAll('button').forEach(b => { const on = +b.dataset.v <= v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', +b.dataset.v === v); });
+}
+const getPick = el => okStar(el?.dataset.value);
+document.addEventListener('click', e => {
+  const b = e.target.closest('.stars-pick button'); if (!b) return;
+  const el = b.parentElement; setPick(el, getPick(el) === +b.dataset.v ? 0 : +b.dataset.v);
+});
 // Links open in a new tab; only http(s) addresses are kept, and a bare domain gets https:// added.
 const safeUrl = u => {
   u = String(u || '').trim();
@@ -106,10 +125,27 @@ function fillDatesFromPhotos(t) {
 // Saves picked photos and videos, two or three at a time, committing them to the trip in
 // batches so a dropped connection halfway through keeps what already made it.
 // Anything over the trip's 10 photos / 2 videos is skipped before any upload starts.
+// SHA-256 of the file's bytes, so the same photo picked again is recognised.
+async function fingerprint(f) {
+  if (!crypto.subtle || f.size > 300 * 1024 * 1024) return '';
+  try { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', await f.arrayBuffer()))].map(b => b.toString(16).padStart(2, '0')).join(''); }
+  catch (e) { return ''; }
+}
 async function uploadPhotos(tripId, files, report) {
   const t0 = tripById(tripId), have = t0 ? countOf(t0) : { photo: 0, video: 0 };
   const room = { photo: LIMITS.photo - have.photo, video: LIMITS.video - have.video };
-  const queue = [], skipped = { photo: 0, video: 0 };
+  const queue = [], skipped = { photo: 0, video: 0, dup: 0 };
+  // Skip exact copies of a file already in this trip, or picked twice in this batch.
+  report('Checking for duplicates…');
+  const seen = new Set((t0?.photos || []).map(p => p.hash).filter(Boolean)), hashes = new Map();
+  const fresh = [];
+  for (const f of files) {
+    const h = await fingerprint(f);
+    if (h && seen.has(h)) { skipped.dup++; continue; }
+    if (h) { seen.add(h); hashes.set(f, h); }
+    fresh.push(f);
+  }
+  files = fresh;
   // Photos take a slot up front. Videos take one only once they pass the length and size
   // checks, so a rejected clip doesn't use up a place a good one could have.
   for (const f of files) {
@@ -126,7 +162,11 @@ async function uploadPhotos(tripId, files, report) {
       if (!t) return;
       // Enforce the limits again here, in case the other person added some meanwhile.
       const c = countOf(t);
-      for (const rec of batch) { const k = isVid(rec) ? 'video' : 'photo'; if (c[k] < LIMITS[k]) { c[k]++; t.photos.push(rec); } }
+      for (const rec of batch) {
+        const k = isVid(rec) ? 'video' : 'photo';
+        if (rec.hash && t.photos.some(p => p.hash === rec.hash)) continue;
+        if (c[k] < LIMITS[k]) { c[k]++; t.photos.push(rec); }
+      }
       t.photos.sort((a, b) => (a.takenAt || '~').localeCompare(b.takenAt || '~'));
       if (!t.cover && t.photos[0]) t.cover = (t.photos.find(p => !isVid(p)) || t.photos[0]).id;
       fillDatesFromPhotos(t);
@@ -154,6 +194,7 @@ async function uploadPhotos(tripId, files, report) {
           await store.putPhoto(rec.thumb, thumb.blob);
           if (rec.original) await store.putPhoto(rec.original, file);
         }
+        if (hashes.has(file)) rec.hash = hashes.get(file);
         pending.push(rec); added++; addedBy[isVid(rec) ? 'video' : 'photo']++;
         if (pending.length >= 8) flush();
       } catch (e) { failed++; problems.push(e.message); console.warn(file.name, e); }
@@ -172,6 +213,7 @@ function uploadSummary(res) {
   const what = r => [r.addedBy.photo ? plural(r.addedBy.photo, 'photo') : '', r.addedBy.video ? plural(r.addedBy.video, 'video') : ''].filter(Boolean).join(' and ');
   if (res.added) out.push(`Added ${what(res)}.`);
   if (res.skipped.photo) out.push(`Skipped ${plural(res.skipped.photo, 'photo')}: a trip holds ${LIMITS.photo}.`);
+  if (res.skipped.dup) out.push(`Skipped ${plural(res.skipped.dup, 'duplicate')}: already in this trip.`);
   if (res.skipped.video) out.push(`Skipped ${plural(res.skipped.video, 'video')}: a trip holds ${LIMITS.video}.`);
   out.push(...res.problems);
   return out.length ? out : ['Nothing to add.'];
@@ -251,8 +293,8 @@ $('#list').addEventListener('click', e => {
 $('#mode').addEventListener('click', e => {
   if (e.target.id === 'signout') { store.lock(); render(); toast('Signed out on this device.'); }
 });
-$('#addBtn').addEventListener('click', () => openEditor());
-$('#signin').addEventListener('click', () => openSignin());
+// The + in the top bar is the only way in: it asks for the passcode first if this device isn't signed in.
+$('#addBtn').addEventListener('click', () => canEdit() ? openEditor() : openSignin());
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
 
 // ---------- add / edit a trip
@@ -275,7 +317,10 @@ function addPlaceRow(p = {}) {
     <button type="button" class="p-del" aria-label="Remove">×</button>
     <input class="p-where" placeholder="Town or area" aria-label="Town or area" value="${esc(p.where || '')}">
     <input class="p-link" placeholder="Website (optional)" aria-label="Website" inputmode="url" value="${esc(p.link || '')}">
-    <textarea class="p-note" rows="2" placeholder="Notes: room, price, what to order…" aria-label="Notes">${esc(p.note || '')}</textarea>`;
+    <textarea class="p-note" rows="2" placeholder="Notes: room, price, what to order…" aria-label="Notes">${esc(p.note || '')}</textarea>
+    <div class="p-rate"><span>Hotel rating</span><div class="stars-pick" role="group" aria-label="Hotel rating"></div></div>`;
+  setPick(row.querySelector('.p-rate .stars-pick'), p.rating);
+  row.querySelector('.p-rate').hidden = (p.kind || 'stay') !== 'stay';
   $('#placeRows').appendChild(row);
   return row;
 }
@@ -286,9 +331,11 @@ function readPlaceRows() {
     where: r.querySelector('.p-where').value.trim(),
     link: safeUrl(r.querySelector('.p-link').value),
     note: r.querySelector('.p-note').value.trim(),
+    rating: r.querySelector('.p-kind').value === 'stay' ? getPick(r.querySelector('.p-rate .stars-pick')) : 0,
   })).filter(p => p.name);
 }
 $('#addPlaceRow').addEventListener('click', () => addPlaceRow().querySelector('.p-name').focus());
+$('#placeRows').addEventListener('change', e => { if (e.target.matches('.p-kind')) e.target.closest('.prow').querySelector('.p-rate').hidden = e.target.value !== 'stay'; });
 $('#placeRows').addEventListener('click', e => { const b = e.target.closest('.p-del'); if (b) b.closest('.prow').remove(); });
 
 function openEditor(id = null, place = null) {
@@ -302,6 +349,7 @@ function openEditor(id = null, place = null) {
   $('#fTitle').value = t ? t.title : place ? place.title : '';
   $('#fFrom').value = t?.from || ''; $('#fTo').value = t?.to || ''; $('#fNote').value = t?.note || '';
   $('#placeRows').innerHTML = ''; (t ? placesOf(t) : []).forEach(addPlaceRow);
+  setPick($('#rJon'), t?.rating?.jon); setPick($('#rTiff'), t?.rating?.tiff);
   showChosen(); ed.showModal();
   (t ? $('#fTitle') : $('#q')).focus();
 }
@@ -346,7 +394,7 @@ $('#editForm').addEventListener('submit', async e => {
   const from = $('#fFrom').value, to = $('#fTo').value;
   if (from && to && to < from) { status.textContent = 'The end date is before the start date.'; return; }
   const id = draft.id || newId(), isNew = !draft.id;
-  const fields = { title: $('#fTitle').value.trim() || place.title, where: place.where || place.region, region: place.region, lat: place.lat, lng: place.lng, pin: !!place.pin, from, to, note: $('#fNote').value.trim(), places: readPlaceRows() };
+  const fields = { title: $('#fTitle').value.trim() || place.title, where: place.where || place.region, region: place.region, lat: place.lat, lng: place.lng, pin: !!place.pin, from, to, note: $('#fNote').value.trim(), places: readPlaceRows(), rating: { jon: getPick($('#rJon')), tiff: getPick($('#rTiff')) } };
   setBusy(true); status.textContent = 'Saving…';
   try {
     await mutate(list => {
@@ -359,7 +407,7 @@ $('#editForm').addEventListener('submit', async e => {
     let res = null;
     if (files.length) res = await uploadPhotos(id, files, m => { status.textContent = m; });
     setBusy(false); ed.close(); if (view === 'map') select(id); else if (isNew) go('#/trip/' + id);
-    toast((isNew ? `${fields.title} is on the map.` : 'Saved.') + (res && (res.failed || res.skipped.photo || res.skipped.video) ? ' ' + uploadSummary(res).join(' ') : ''));
+    toast((isNew ? `${fields.title} is on the map.` : 'Saved.') + (res && (res.failed || res.skipped.photo || res.skipped.video || res.skipped.dup) ? ' ' + uploadSummary(res).join(' ') : ''));
   } catch (err) {
     setBusy(false); status.textContent = 'Could not save: ' + err.message;
   }
@@ -384,7 +432,7 @@ $('#signinForm').addEventListener('submit', async e => {
   const st = $('#signinStatus');
   st.textContent = 'Checking…';
   try {
-    if (await store.unlock($('#pass').value)) { $('#signinDlg').close(); render(); toast('Signed in. Add away.'); }
+    if (await store.unlock($('#pass').value)) { $('#signinDlg').close(); render(); openEditor(); }
     else st.textContent = "That passcode didn't work.";
   } catch (err) { st.textContent = 'Could not reach the server: ' + err.message; }
 });
@@ -399,8 +447,6 @@ function renderChrome() {
     a.classList.toggle('on', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
-  $('#addBtn').hidden = !editing;
-  $('#signin').hidden = editing || store.mode !== 'cloud';
   $('#mode').innerHTML = store.mode === 'local' ? 'Saving to this browser only until photo storage is connected.'
     : editing ? 'Signed in on this device. <button id="signout">Sign out</button>' : '';
 }
@@ -443,12 +489,15 @@ $('#cards').addEventListener('click', e => {
 function cardHtml(t) {
   const when = fmtRange(t.from, t.to), sp = spotsOf(t).map(x => x.name).filter(x => x !== t.title);
   const meta = [when, nights(t) ? plural(nights(t), 'night') : '', mediaLabel(t)].filter(Boolean);
+  const hotels = placesOf(t).filter(p => p.kind === 'stay').map(p => p.name);
   return `<a class="card" href="#/trip/${esc(t.id)}">
     <div class="card-art">${tripArt(t, 480, 300, false)}</div>
     <div class="card-body">
       <p class="eyebrow">${esc(regionNote(t) || (t.region.endsWith(', USA') ? 'USA' : t.region))}</p>
       <h2>${esc(t.title)}</h2>
       <p class="card-meta">${esc(meta.join(' · ') || 'Dates not set')}</p>
+      ${tripScore(t) ? `<p class="card-rate">${starsHtml(tripScore(t), 'Overall')}<b>${fmtScore(tripScore(t))}</b></p>` : ''}
+      ${hotels.length ? `<p class="card-hotel">${BED}<span><span class="sr">Hotel: </span>${esc(hotels.join(' · '))}</span></p>` : ''}
       ${sp.length ? `<p class="card-spots">${PIN}${esc(sp.join(' · '))}</p>` : ''}
     </div>
   </a>`;
@@ -464,6 +513,10 @@ function renderTrip() {
   $('#tripRegion').textContent = regionNote(t) || (t.region.endsWith(', USA') ? 'USA' : t.region);
   $('#tripTitle').textContent = t.title;
   $('#tripWhen').textContent = when ? when + (n ? ` · ${plural(n, 'night')}` : '') : 'Dates not set';
+  const sc = tripScore(t), who = [['Jon', okStar(t.rating?.jon)], ['Tiff', okStar(t.rating?.tiff)]].filter(x => x[1]);
+  $('#tripRating').hidden = !sc;
+  $('#tripRating').innerHTML = sc ? `<span class="overall">${starsHtml(sc, 'Overall')}<b>${fmtScore(sc)}</b></span>`
+    + `<span class="who">${who.map(([n, v]) => `${n} ${starsHtml(v, n)}`).join('<i aria-hidden="true">·</i>')}</span>` : '';
   $('#tripSpots').innerHTML = spotsOf(t).map(sp => `<li>${PIN}${esc(sp.name)}</li>`).join('');
   renderDetails(t, editing);
   $('#tripMap').href = '#/map/' + t.id;
@@ -533,7 +586,7 @@ function renderStats() {
     + rec('First trip', chrono[0], chrono[0] ? fmtRange(chrono[0].from, chrono[0].to) : '')
     + rec('Latest trip', last, last ? fmtRange(last.from, last.to) : '')
     + (byLen.length ? `<div><dt>Average trip</dt><dd><b>${(byLen.reduce((a, t) => a + nights(t), 0) / byLen.length).toFixed(1)}</b><span>nights</span></dd></div>` : '')
-    + (since !== null && since >= 0 ? `<div><dt>Since we got back</dt><dd><b>${num(since)}</b><span>${since === 1 ? 'day' : 'days'}</span></dd></div>` : '');
+    + (since !== null && since >= 0 ? `<div><dt>Days since last trip</dt><dd><b>${num(since)}</b><span>${since === 1 ? 'day' : 'days'}</span></dd></div>` : '');
 
   // Nights by year (every year in the range, so gaps show)
   const yRange = years.length ? Array.from({ length: Math.max(...years) - Math.min(...years) + 1 }, (_, i) => Math.min(...years) + i) : [];
@@ -599,7 +652,7 @@ function renderDetails(t, editing) {
     if (!items.length) return '';
     return `<div class="pgroup"><h3><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${v.icon}</svg>${v.group}</h3>
       <ul>${items.map(p => `<li class="pcard">
-        <div class="pcard-top"><b>${esc(p.name)}</b>${p.where ? `<span>${esc(p.where)}</span>` : ''}</div>
+        <div class="pcard-top"><b>${esc(p.name)}</b>${p.where ? `<span>${esc(p.where)}</span>` : ''}${k === 'stay' && okStar(p.rating) ? starsHtml(okStar(p.rating), 'Hotel rating') : ''}</div>
         ${p.note ? `<p>${esc(p.note)}</p>` : ''}
         ${safeUrl(p.link) ? `<a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener noreferrer">${esc(hostOf(safeUrl(p.link)))} <span aria-hidden="true">↗</span></a>` : ''}
       </li>`).join('')}</ul></div>`;
@@ -646,8 +699,8 @@ $('#albumFiles').addEventListener('change', async e => {
   try {
     const res = await uploadPhotos(id, files, m => { st.textContent = m; });
     // Problems stay on the page, one per line, so there's time to read them; a clean upload just toasts.
-    st.innerHTML = res.failed || res.skipped.photo || res.skipped.video ? `<ul class="notes">${uploadSummary(res).map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : '';
-    toast(res.added ? uploadSummary({ ...res, skipped: { photo: 0, video: 0 }, problems: [] }).join(' ') : 'Nothing was added.');
+    st.innerHTML = res.failed || res.skipped.photo || res.skipped.video || res.skipped.dup ? `<ul class="notes">${uploadSummary(res).map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : '';
+    toast(res.added ? uploadSummary({ ...res, skipped: { photo: 0, video: 0, dup: 0 }, problems: [] }).join(' ') : 'Nothing was added.');
   } catch (err) { st.textContent = 'Could not save photos: ' + err.message; }
   albumBusy = false;
 });
@@ -774,7 +827,7 @@ $('#lbDel').addEventListener('click', async () => {
     fitGlobe(globe, el);
     $('#msg').remove();
     renderGlobe();
-    // /add opens the form only when already signed in; otherwise the header shows Sign in.
+    // /add opens the form only when already signed in.
     if (addOnLoad && canEdit()) openEditor();
     const r = parseRoute();
     if (r.view === 'map' && r.id && tripById(r.id)) select(r.id);
