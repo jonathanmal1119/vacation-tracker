@@ -108,7 +108,7 @@ function renderGlobe() {
 function fly(t) {
   if (!globe || !Number.isFinite(t.lat)) return;
   globe.controls().autoRotate = false;
-  globe.pointOfView({ lat: t.lat, lng: t.lng, altitude: t.pin ? 1.4 : 1.7 }, motion ? 1500 : 0);
+  globe.pointOfView({ lat: t.lat, lng: t.lng, altitude: t.pin ? 0.9 : 1.2 }, motion ? 1500 : 0);
 }
 
 // ---------- side panel
@@ -437,7 +437,7 @@ $('#lbDel').addEventListener('click', async () => {
       if (editMode) openEditor();
     }
     if (location.hash) route();
-    else if (selId) { const t = tripById(selId); globe.pointOfView({ lat: t.lat, lng: t.lng, altitude: 2.2 }, 0); }
+    else if (selId) { const t = tripById(selId); globe.pointOfView({ lat: t.lat, lng: t.lng, altitude: 1.5 }, 0); }
   } catch (err) {
     console.error(err);
     $('#msg').textContent = 'The map could not load: ' + err.message;
